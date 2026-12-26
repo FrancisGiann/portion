@@ -1,0 +1,674 @@
+{
+  "version": 2,
+  "foods": [
+    {
+      "id": "ph:rice",
+      "name": "White rice, cooked",
+      "source": "DOST-FNRI PhilFCT A020 · cup weight approximate",
+      "sourceId": "rice",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 129,
+        "protein": 2.1,
+        "carbs": 29.7,
+        "fat": 0.2
+      },
+      "units": [
+        {
+          "unit": "cup",
+          "quantity": 1,
+          "basisQuantity": 158
+        }
+      ],
+      "aliases": "rice kanin sinaing bigas",
+      "preparation": "Boiled",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": "https://i.fnri.dost.gov.ph/fct/library/report/2982",
+      "verifiedAt": "2026-12-26"
+    },
+    {
+      "id": "ph:sinangag",
+      "name": "Sinangag",
+      "source": "DOST-FNRI Menu Guide 2013 · cup weight approximate",
+      "sourceId": "sinangag",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 187,
+        "protein": 2.6,
+        "carbs": 35.2,
+        "fat": 3
+      },
+      "units": [
+        {
+          "unit": "cup",
+          "quantity": 1,
+          "basisQuantity": 160
+        }
+      ],
+      "aliases": "garlic fried rice",
+      "preparation": "Fried",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": "https://www.fnri.dost.gov.ph/images/images/standardtools/MenuGuideCalendar/MGC-2013.pdf",
+      "verifiedAt": "2026-12-26"
+    },
+    {
+      "id": "ph:pandesal",
+      "name": "Pandesal",
+      "source": "Bundled portion estimate · unverified",
+      "sourceId": "pandesal",
+      "basisUnit": "piece",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 90,
+        "protein": 3,
+        "carbs": 17,
+        "fat": 1.5
+      },
+      "units": [],
+      "aliases": "bread roll pan de sal",
+      "preparation": "Baked",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:egg",
+      "name": "Egg, boiled",
+      "source": "Bundled portion estimate · unverified",
+      "sourceId": "egg",
+      "basisUnit": "piece",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 78,
+        "protein": 6.3,
+        "carbs": 0.6,
+        "fat": 5.3
+      },
+      "units": [],
+      "aliases": "itlog egg",
+      "preparation": "Boiled",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:chicken-adobo",
+      "name": "Chicken adobo",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "chicken-adobo",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 170,
+        "protein": 19,
+        "carbs": 4,
+        "fat": 8
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "adobong manok",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:pork-adobo",
+      "name": "Pork adobo",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "pork-adobo",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 270,
+        "protein": 19,
+        "carbs": 4,
+        "fat": 20
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "adobong baboy",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:sinigang",
+      "name": "Pork sinigang",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "sinigang",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 95,
+        "protein": 7,
+        "carbs": 5,
+        "fat": 5
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "sour soup",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:sisig",
+      "name": "Sisig",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "sisig",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 250,
+        "protein": 15,
+        "carbs": 4,
+        "fat": 19
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "pork sisig",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:kare-kare",
+      "name": "Kare-kare",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "kare-kare",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 160,
+        "protein": 10,
+        "carbs": 8,
+        "fat": 10
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "karekare peanut stew",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:tortang-talong",
+      "name": "Tortang talong",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "tortang-talong",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 145,
+        "protein": 6,
+        "carbs": 9,
+        "fat": 10
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "eggplant omelette",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:longganisa",
+      "name": "Lucban longganisa",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "longganisa",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 290,
+        "protein": 14,
+        "carbs": 6,
+        "fat": 23
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "sausage",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:lumpia",
+      "name": "Lumpia Shanghai",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "lumpia",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 230,
+        "protein": 11,
+        "carbs": 19,
+        "fat": 12
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "spring roll",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:taho",
+      "name": "Taho",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "taho",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 105,
+        "protein": 4,
+        "carbs": 19,
+        "fat": 2
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "soy drink",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:turon",
+      "name": "Turon",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "turon",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 225,
+        "protein": 2,
+        "carbs": 36,
+        "fat": 8
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "banana spring roll",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:budin",
+      "name": "Budin / cassava cake",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "budin",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 220,
+        "protein": 2,
+        "carbs": 35,
+        "fat": 8
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "cassava cake",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:banana",
+      "name": "Banana",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "banana",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 89,
+        "protein": 1.1,
+        "carbs": 22.8,
+        "fat": 0.3
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "fruit saging",
+      "preparation": "",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:oatmeal",
+      "name": "Oatmeal, cooked",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "oatmeal",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 71,
+        "protein": 2.5,
+        "carbs": 12,
+        "fat": 1.5
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "oats",
+      "preparation": "Prepared",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:milk",
+      "name": "Milk, whole",
+      "source": "Bundled estimate · unverified",
+      "sourceId": "milk",
+      "basisUnit": "mL",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 61,
+        "protein": 3.2,
+        "carbs": 4.8,
+        "fat": 3.3
+      },
+      "units": [
+        {
+          "unit": "mL",
+          "quantity": 250,
+          "basisQuantity": 250
+        }
+      ],
+      "aliases": "milk drink gatas",
+      "preparation": "",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:chickenjoy",
+      "name": "Chickenjoy",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "chickenjoy",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 320,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "fried chicken",
+      "preparation": "Standard order",
+      "brand": "Jollibee",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:jolly-spaghetti",
+      "name": "Jolly Spaghetti",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "jolly-spaghetti",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 340,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "spaghetti",
+      "preparation": "Standard order",
+      "brand": "Jollibee",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:burger-steak",
+      "name": "Burger Steak",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "burger-steak",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 280,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "burger rice",
+      "preparation": "Standard order",
+      "brand": "Jollibee",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:yumburger",
+      "name": "Yumburger",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "yumburger",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 270,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "burger",
+      "preparation": "Standard order",
+      "brand": "Jollibee",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:chicken-mcdo",
+      "name": "Chicken McDo",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "chicken-mcdo",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 320,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "fried chicken",
+      "preparation": "Standard order",
+      "brand": "McDonald’s PH",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:mcspaghetti",
+      "name": "McSpaghetti",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "mcspaghetti",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 340,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "spaghetti",
+      "preparation": "Standard order",
+      "brand": "McDonald’s PH",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:pm1",
+      "name": "PM1 Chicken Inasal",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "pm1",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 540,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "pecho chicken rice",
+      "preparation": "Standard order",
+      "brand": "Mang Inasal",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:chao-fan",
+      "name": "Chao Fan",
+      "source": "Bundled menu estimate · unverified",
+      "sourceId": "chao-fan",
+      "basisUnit": "serving",
+      "basisQuantity": 1,
+      "nutrition": {
+        "kcal": 450,
+        "protein": null,
+        "carbs": null,
+        "fat": null
+      },
+      "units": [],
+      "aliases": "fried rice",
+      "preparation": "Standard order",
+      "brand": "Chowking",
+      "estimated": true,
+      "sourceUrl": null,
+      "verifiedAt": null
+    },
+    {
+      "id": "ph:pork-adobo-canned",
+      "name": "Pork adobo, canned",
+      "source": "DOST-FNRI PhilFCT R050 · serving size approximate",
+      "sourceId": "R050",
+      "basisUnit": "g",
+      "basisQuantity": 100,
+      "nutrition": {
+        "kcal": 277,
+        "protein": 10.3,
+        "carbs": 3.1,
+        "fat": 24.8
+      },
+      "units": [
+        {
+          "unit": "serving",
+          "quantity": 1,
+          "basisQuantity": 150
+        }
+      ],
+      "aliases": "adobong baboy",
+      "preparation": "Canned",
+      "brand": "",
+      "estimated": true,
+      "sourceUrl": "https://i.fnri.dost.gov.ph/fct/library/report/4470",
+      "verifiedAt": "2026-12-26"
+    }
+  ]
+}
