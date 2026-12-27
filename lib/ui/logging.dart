@@ -76,14 +76,15 @@ Future<void> showPortions(BuildContext context, Tracker t, Food food) async {
 class SearchPage extends StatefulWidget {
   final Tracker t;
   final bool picker;
-  const SearchPage(this.t, {super.key, this.picker = false});
+  final OnlineFoods? online;
+  const SearchPage(this.t, {super.key, this.picker = false, this.online});
   @override
   State<SearchPage> createState() => _SearchPageState();
 }
 
 class _SearchPageState extends State<SearchPage> {
   final input = TextEditingController();
-  final online = OnlineFoods();
+  late final online = widget.online ?? OnlineFoods();
   static const barcodeChannel = MethodChannel(
     'com.giann.calorie_tracker/barcode',
   );
@@ -95,8 +96,11 @@ class _SearchPageState extends State<SearchPage> {
   FoodCursor? nextPage;
   bool loadingMore = false;
   int generation = 0;
-  List<Food> local = [], remote = [];
-  bool loading = false, failed = false;
+  List<Food> local = [];
+  final remote = <OnlineProvider, List<Food>>{};
+  final pending = <OnlineProvider>{};
+  final providerErrors = <OnlineProvider>{};
+  bool loading = false, localFailed = false;
   String query = '';
   @override
   void initState() {
@@ -121,9 +125,11 @@ class _SearchPageState extends State<SearchPage> {
       local = [];
       nextPage = null;
       loadingMore = false;
-      remote = [];
+      remote.clear();
+      pending.clear();
+      providerErrors.clear();
       loading = false;
-      failed = false;
+      localFailed = false;
     });
     if (scroll.hasClients) scroll.jumpTo(0);
     debounce = Timer(const Duration(milliseconds: 250), () => _local(query));
@@ -137,10 +143,11 @@ class _SearchPageState extends State<SearchPage> {
         setState(() {
           local = page.foods;
           nextPage = page.next;
+          localFailed = false;
         });
       }
     } catch (_) {
-      if (mounted && token == generation) setState(() => failed = true);
+      if (mounted && token == generation) setState(() => localFailed = true);
     }
   }
 
@@ -164,7 +171,7 @@ class _SearchPageState extends State<SearchPage> {
         nextPage = page.next;
       });
     } catch (_) {
-      if (mounted && token == generation) setState(() => failed = true);
+      if (mounted && token == generation) setState(() => localFailed = true);
     } finally {
       if (mounted && token == generation) setState(() => loadingMore = false);
     }
@@ -175,25 +182,50 @@ class _SearchPageState extends State<SearchPage> {
     if (loading && input.text.trim() == query) return;
     final q = input.text.trim(), token = ++generation;
     query = q;
+    setState(() {
+      loading = true;
+      loadingMore = false;
+      providerErrors.clear();
+    });
     if (q.isEmpty) {
       await _local(q);
+      if (mounted && token == generation) setState(() => loading = false);
       return;
     }
     await _local(q);
-    if (!mounted || token != generation || (!force && local.length >= 5)) {
+    if (!mounted || token != generation) return;
+    if (!force && local.length >= 5) {
+      setState(() => loading = false);
       return;
     }
     setState(() {
-      loading = true;
-      failed = false;
+      pending.addAll(OnlineProvider.values);
     });
-    final result = await online.search(q);
-    if (mounted && token == generation) {
-      setState(() {
-        remote = result.$1;
-        failed = result.$2;
-        loading = false;
-      });
+    try {
+      await for (final result in online.search(q)) {
+        if (!mounted || token != generation) return;
+        setState(() {
+          pending.remove(result.provider);
+          if (result.failed) {
+            providerErrors.add(result.provider);
+          } else {
+            remote[result.provider] = result.foods!;
+            providerErrors.remove(result.provider);
+          }
+          loading = pending.isNotEmpty;
+        });
+      }
+    } catch (_) {
+      if (mounted && token == generation) {
+        setState(() => providerErrors.addAll(pending));
+      }
+    } finally {
+      if (mounted && token == generation) {
+        setState(() {
+          pending.clear();
+          loading = false;
+        });
+      }
     }
   }
 
@@ -307,6 +339,12 @@ class _SearchPageState extends State<SearchPage> {
     final combos = widget.t.combos
         .where((s) => s.name.toLowerCase().contains(needle))
         .toList();
+    final foodIds = local.map((food) => food.id).toSet();
+    final onlineFoods = [
+      for (final foods in remote.values)
+        for (final food in foods)
+          if (foodIds.add(food.id)) food,
+    ];
     final header = <Widget>[
       if (saved.isNotEmpty) ...[
         Eyebrow('Personal servings', p.dim),
@@ -385,14 +423,16 @@ class _SearchPageState extends State<SearchPage> {
           label: const Text('Search online'),
         ),
       if (loading) const LinearProgressIndicator(),
-      if (failed)
+      if (localFailed)
+        Text('Local search is unavailable.', style: TextStyle(color: p.dim)),
+      if (providerErrors.isNotEmpty)
         Text(
-          'Some results are unavailable. Local foods remain available.',
+          '${providerErrors.map((p) => p == OnlineProvider.usda ? 'USDA' : 'Open Food Facts').join(' and ')} search unavailable. Available results remain visible.',
           style: TextStyle(color: p.dim),
         ),
-      if (remote.isNotEmpty) ...[
+      if (onlineFoods.isNotEmpty) ...[
         Eyebrow('Online results', p.dim),
-        for (final f in remote) FoodTile(f, onTap: () => select(f)),
+        for (final f in onlineFoods) FoodTile(f, onTap: () => select(f)),
       ],
       if (!widget.picker)
         TextButton.icon(

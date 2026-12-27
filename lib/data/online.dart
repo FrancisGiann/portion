@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,10 +8,85 @@ import 'package:flutter/services.dart';
 
 import 'models.dart';
 
+enum OnlineProvider { usda, openFoodFacts }
+
+class OnlineSearchResult {
+  final OnlineProvider provider;
+  final List<Food>? foods;
+  const OnlineSearchResult(this.provider, this.foods);
+  bool get failed => foods == null;
+}
+
+// Successful results and in-flight requests are shared across search screens.
+class FoodSearchCache {
+  final Duration ttl;
+  final int capacity;
+  final DateTime Function() clock;
+  final _entries = LinkedHashMap<String, (DateTime, List<Food>)>();
+  final _pending = <String, Future<List<Food>>>{};
+  int _generation = 0;
+
+  FoodSearchCache({
+    this.ttl = const Duration(minutes: 5),
+    this.capacity = 40,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now {
+    if (capacity < 1 || ttl <= Duration.zero) {
+      throw ArgumentError('Cache capacity and TTL must be positive');
+    }
+  }
+
+  Future<List<Food>> search(
+    String query,
+    Future<List<Food>> Function(String) fetch,
+  ) {
+    final trimmed = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final key = trimmed.toLowerCase();
+    final entry = _entries.remove(key);
+    final now = clock();
+    if (entry != null &&
+        now.difference(entry.$1) < ttl &&
+        !now.isBefore(entry.$1)) {
+      _entries[key] = entry;
+      return Future.value(entry.$2);
+    }
+    final pending = _pending[key];
+    if (pending != null) return pending;
+    final generation = _generation;
+    late final Future<List<Food>> request;
+    request = () async {
+      try {
+        final foods = List<Food>.unmodifiable(
+          await Future.sync(() => fetch(trimmed)),
+        );
+        if (generation == _generation) {
+          _entries[key] = (clock(), foods);
+          while (_entries.length > capacity) {
+            _entries.remove(_entries.keys.first);
+          }
+        }
+        return foods;
+      } finally {
+        if (identical(_pending[key], request)) _pending.remove(key);
+      }
+    }();
+    _pending[key] = request;
+    return request;
+  }
+
+  void clear() {
+    _generation++;
+    _entries.clear();
+    _pending.clear();
+  }
+}
+
 class OnlineFoods {
   static final List<DateTime> _offRequests = [];
   static final List<DateTime> _demoRequests = [];
   static const _secure = MethodChannel('com.giann.calorie_tracker/secure');
+  static final _usdaCache = FoodSearchCache();
+  static final _offCache = FoodSearchCache();
 
   Future<String> key() async {
     try {
@@ -21,6 +98,7 @@ class OnlineFoods {
 
   Future<void> setKey(String value) async {
     await _secure.invokeMethod<void>('setKey', value.trim());
+    _usdaCache.clear();
   }
 
   Future<dynamic> _get(Uri uri) async {
@@ -114,8 +192,11 @@ class OnlineFoods {
         'api_key': apiKey,
       }),
     );
+    if (data is! Map || data['foods'] is! List) {
+      throw const FormatException('Invalid USDA search response');
+    }
     final result = <Food>[];
-    for (final item in (data['foods'] as List? ?? [])) {
+    for (final item in data['foods'] as List) {
       if (item is! Map) continue;
       final id = item['fdcId']?.toString(),
           name = item['description']?.toString();
@@ -172,8 +253,11 @@ class OnlineFoods {
         'fields': 'code,product_name,brands,nutriments',
       }),
     );
+    if (data is! Map || data['products'] is! List) {
+      throw const FormatException('Invalid Open Food Facts search response');
+    }
     final result = <Food>[];
-    for (final item in (data['products'] as List? ?? [])) {
+    for (final item in data['products'] as List) {
       if (item is! Map || item['nutriments'] is! Map) continue;
       final id = item['code']?.toString(),
           name = item['product_name']?.toString();
@@ -209,21 +293,25 @@ class OnlineFoods {
     return result;
   }
 
-  Future<(List<Food>, bool)> search(String query) async {
-    var failed = false;
-    Future<List<Food>> safely(Future<List<Food>> call) async {
+  Stream<OnlineSearchResult> search(String query) {
+    final controller = StreamController<OnlineSearchResult>();
+    Future<void> run(
+      OnlineProvider provider,
+      FoodSearchCache cache,
+      Future<List<Food>> Function(String) fetch,
+    ) async {
       try {
-        return await call;
+        final foods = await cache.search(query, fetch);
+        controller.add(OnlineSearchResult(provider, foods));
       } catch (_) {
-        failed = true;
-        return [];
+        controller.add(OnlineSearchResult(provider, null));
       }
     }
 
-    final results = await Future.wait([
-      safely(usda(query)),
-      safely(openFoodFacts(query)),
-    ]);
-    return (results.expand((r) => r).toList(), failed);
+    Future.wait([
+      run(OnlineProvider.usda, _usdaCache, usda),
+      run(OnlineProvider.openFoodFacts, _offCache, openFoodFacts),
+    ]).then((_) => controller.close());
+    return controller.stream;
   }
 }
