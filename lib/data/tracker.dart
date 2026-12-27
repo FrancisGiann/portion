@@ -125,24 +125,35 @@ class Tracker extends ChangeNotifier with WidgetsBindingObserver {
     final revision = ++_revision;
     final now = DateTime.now();
     final today = localDate(now);
-    final rows = await store.logs(today);
-    final target = await store.goal(today);
+    final first = localDate(DateTime(now.year, now.month, now.day - 6));
+    final allLogs = await store.logsBetween(first, today);
+    final goals = await store.goalsBetween(first, today);
     final dates = await store.trackedDates();
     final saved = await store.servings();
     final meals = await store.combos();
     final drafts = await store.pending();
+    final byDay = <String, List<LogEntry>>{};
+    for (final log in allLogs) {
+      byDay.putIfAbsent(log.date, () => []).add(log);
+    }
+    final rows = byDay[today] ?? <LogEntry>[];
     final days = <DayTotal>[];
     final history = <String, List<LogEntry>>{};
+    var target = 2000;
+    final goalIterator = goals.entries.iterator;
+    MapEntry<String, int>? nextGoal = goalIterator.moveNext()
+        ? goalIterator.current
+        : null;
     for (var i = 6; i >= 0; i--) {
       final d = localDate(DateTime(now.year, now.month, now.day - i));
-      final logs = d == today ? rows : await store.logs(d);
+      while (nextGoal != null && nextGoal.key.compareTo(d) <= 0) {
+        target = nextGoal.value;
+        nextGoal = goalIterator.moveNext() ? goalIterator.current : null;
+      }
+      final logs = byDay[d] ?? <LogEntry>[];
       history[d] = logs.take(4).toList();
       days.add(
-        DayTotal(
-          d,
-          Nutrition.sum(logs.map((e) => e.nutrition)),
-          await store.goal(d),
-        ),
+        DayTotal(d, Nutrition.sum(logs.map((e) => e.nutrition)), target),
       );
     }
     if (revision != _revision) return;

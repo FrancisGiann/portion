@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/food_search.dart';
 import '../data/barcode.dart';
 import '../data/models.dart';
 import '../data/online.dart';
@@ -90,6 +91,9 @@ class _SearchPageState extends State<SearchPage> {
   bool barcodeBusy = false;
   bool barcodeLoading = false;
   Timer? debounce;
+  final scroll = ScrollController();
+  FoodCursor? nextPage;
+  bool loadingMore = false;
   int generation = 0;
   List<Food> local = [], remote = [];
   bool loading = false, failed = false;
@@ -97,12 +101,14 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     super.initState();
+    scroll.addListener(_onScroll);
     _local('');
   }
 
   @override
   void dispose() {
     debounce?.cancel();
+    scroll.dispose();
     input.dispose();
     super.dispose();
   }
@@ -112,20 +118,55 @@ class _SearchPageState extends State<SearchPage> {
     generation++;
     debounce?.cancel();
     setState(() {
+      local = [];
+      nextPage = null;
+      loadingMore = false;
       remote = [];
       loading = false;
       failed = false;
     });
-    debounce = Timer(const Duration(milliseconds: 70), () => _local(query));
+    if (scroll.hasClients) scroll.jumpTo(0);
+    debounce = Timer(const Duration(milliseconds: 250), () => _local(query));
   }
 
   Future<void> _local(String q) async {
     final token = generation;
     try {
-      final rows = await widget.t.store.search(q);
-      if (mounted && token == generation) setState(() => local = rows);
+      final page = await widget.t.store.searchPage(q);
+      if (mounted && token == generation) {
+        setState(() {
+          local = page.foods;
+          nextPage = page.next;
+        });
+      }
     } catch (_) {
       if (mounted && token == generation) setState(() => failed = true);
+    }
+  }
+
+  void _onScroll() {
+    if (scroll.hasClients && scroll.position.extentAfter < 400) {
+      loadMore();
+    }
+  }
+
+  Future<void> loadMore() async {
+    final cursor = nextPage;
+    if (cursor == null || loadingMore) return;
+    final token = generation;
+    setState(() => loadingMore = true);
+    try {
+      final page = await widget.t.store.searchPage(query, after: cursor);
+      if (!mounted || token != generation) return;
+      setState(() {
+        final ids = local.map((food) => food.id).toSet();
+        local.addAll(page.foods.where((food) => ids.add(food.id)));
+        nextPage = page.next;
+      });
+    } catch (_) {
+      if (mounted && token == generation) setState(() => failed = true);
+    } finally {
+      if (mounted && token == generation) setState(() => loadingMore = false);
     }
   }
 
@@ -266,6 +307,110 @@ class _SearchPageState extends State<SearchPage> {
     final combos = widget.t.combos
         .where((s) => s.name.toLowerCase().contains(needle))
         .toList();
+    final header = <Widget>[
+      if (saved.isNotEmpty) ...[
+        Eyebrow('Personal servings', p.dim),
+        for (final s in saved)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.bookmark_outline, color: p.accent),
+            title: Text(s.name),
+            subtitle: Text(s.portion),
+            onTap: () async {
+              final f = await widget.t.store.food(s.foodId);
+              if (f == null || !context.mounted) return;
+              final selection = Selection(
+                f,
+                s.basisQuantity,
+                '${s.name} · ${s.portion}',
+              );
+              if (widget.picker) {
+                Navigator.pop(context, selection);
+                return;
+              }
+              try {
+                final e = await widget.t.directLog(
+                  'serving:${s.id}',
+                  (id) => widget.t.logSelection(selection, id),
+                );
+                if (e != null && context.mounted) {
+                  savedFeedback(context, widget.t, e);
+                }
+              } catch (_) {
+                if (context.mounted) failure(context);
+              }
+            },
+          ),
+      ],
+      if (combos.isNotEmpty && !widget.picker) ...[
+        Eyebrow('Saved combos', p.dim),
+        for (final c in combos)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.layers_outlined, color: p.accent),
+            title: Text(c.name),
+            subtitle: const Text('Meal combo'),
+            onTap: () async {
+              try {
+                final e = await widget.t.directLog(
+                  'combo:${c.id}',
+                  (id) => logCombo(widget.t, c, id),
+                );
+                if (e != null && context.mounted) {
+                  savedFeedback(context, widget.t, e);
+                }
+              } catch (_) {
+                if (context.mounted) failure(context);
+              }
+            },
+          ),
+      ],
+      Eyebrow(query.isEmpty ? 'Food library' : 'Local results', p.dim),
+    ];
+    final footer = <Widget>[
+      if (nextPage != null)
+        TextButton(
+          onPressed: loadingMore ? null : loadMore,
+          child: Text(loadingMore ? 'Loading…' : 'Load more'),
+        ),
+      if (local.isEmpty && query.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text('No local matches', style: TextStyle(color: p.dim)),
+        ),
+      if (query.isNotEmpty)
+        TextButton.icon(
+          onPressed: loading ? null : () => submit(force: true),
+          icon: const Icon(Icons.public),
+          label: const Text('Search online'),
+        ),
+      if (loading) const LinearProgressIndicator(),
+      if (failed)
+        Text(
+          'Some results are unavailable. Local foods remain available.',
+          style: TextStyle(color: p.dim),
+        ),
+      if (remote.isNotEmpty) ...[
+        Eyebrow('Online results', p.dim),
+        for (final f in remote) FoodTile(f, onTap: () => select(f)),
+      ],
+      if (!widget.picker)
+        TextButton.icon(
+          onPressed: () async {
+            final e = await showModalBottomSheet<LogEntry>(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              builder: (_) => CustomEntrySheet(widget.t),
+            );
+            if (e != null && context.mounted) {
+              savedFeedback(context, widget.t, e);
+            }
+          },
+          icon: const Icon(Icons.edit_note),
+          label: const Text('Enter custom calories'),
+        ),
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.picker ? 'Choose a food' : 'Log food'),
@@ -335,112 +480,19 @@ class _SearchPageState extends State<SearchPage> {
           ),
           if (barcodeLoading) const LinearProgressIndicator(),
           Expanded(
-            child: ListView(
+            child: ListView.builder(
+              controller: scroll,
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: [
-                if (saved.isNotEmpty) ...[
-                  Eyebrow('Personal servings', p.dim),
-                  for (final s in saved)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.bookmark_outline, color: p.accent),
-                      title: Text(s.name),
-                      subtitle: Text(s.portion),
-                      onTap: () async {
-                        final f = await widget.t.store.food(s.foodId);
-                        if (f == null || !context.mounted) return;
-                        final selection = Selection(
-                          f,
-                          s.basisQuantity,
-                          '${s.name} · ${s.portion}',
-                        );
-                        if (widget.picker) {
-                          Navigator.pop(context, selection);
-                          return;
-                        }
-                        try {
-                          final e = await widget.t.directLog(
-                            'serving:${s.id}',
-                            (id) => widget.t.logSelection(selection, id),
-                          );
-                          if (e != null && context.mounted) {
-                            savedFeedback(context, widget.t, e);
-                          }
-                        } catch (_) {
-                          if (context.mounted) failure(context);
-                        }
-                      },
-                    ),
-                ],
-                if (combos.isNotEmpty && !widget.picker) ...[
-                  Eyebrow('Saved combos', p.dim),
-                  for (final c in combos)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.layers_outlined, color: p.accent),
-                      title: Text(c.name),
-                      subtitle: const Text('Meal combo'),
-                      onTap: () async {
-                        try {
-                          final e = await widget.t.directLog(
-                            'combo:${c.id}',
-                            (id) => logCombo(widget.t, c, id),
-                          );
-                          if (e != null && context.mounted) {
-                            savedFeedback(context, widget.t, e);
-                          }
-                        } catch (_) {
-                          if (context.mounted) failure(context);
-                        }
-                      },
-                    ),
-                ],
-                Eyebrow(
-                  query.isEmpty ? 'Food library' : 'Local results',
-                  p.dim,
-                ),
-                for (final f in local) FoodTile(f, onTap: () => select(f)),
-                if (local.isEmpty && query.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      'No local matches',
-                      style: TextStyle(color: p.dim),
-                    ),
-                  ),
-                if (query.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: loading ? null : () => submit(force: true),
-                    icon: const Icon(Icons.public),
-                    label: const Text('Search online'),
-                  ),
-                if (loading) const LinearProgressIndicator(),
-                if (failed)
-                  Text(
-                    'Some results are unavailable. Local foods remain available.',
-                    style: TextStyle(color: p.dim),
-                  ),
-                if (remote.isNotEmpty) ...[
-                  Eyebrow('Online results', p.dim),
-                  for (final f in remote) FoodTile(f, onTap: () => select(f)),
-                ],
-                if (!widget.picker)
-                  TextButton.icon(
-                    onPressed: () async {
-                      final e = await showModalBottomSheet<LogEntry>(
-                        context: context,
-                        isScrollControlled: true,
-                        useSafeArea: true,
-                        builder: (_) => CustomEntrySheet(widget.t),
-                      );
-                      if (e != null && context.mounted) {
-                        savedFeedback(context, widget.t, e);
-                      }
-                    },
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('Enter custom calories'),
-                  ),
-              ],
+              itemCount: header.length + local.length + footer.length,
+              itemBuilder: (context, index) {
+                if (index < header.length) return header[index];
+                final foodIndex = index - header.length;
+                if (foodIndex < local.length) {
+                  final food = local[foodIndex];
+                  return FoodTile(food, onTap: () => select(food));
+                }
+                return footer[foodIndex - local.length];
+              },
             ),
           ),
         ],

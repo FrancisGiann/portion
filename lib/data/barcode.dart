@@ -92,6 +92,10 @@ class BarcodeLookup {
           return BarcodeResult(BarcodeStatus.found, food);
         }
       }
+      final bundled = await store.foodByBarcode(code);
+      if (bundled != null && bundled.valid) {
+        return BarcodeResult(BarcodeStatus.found, bundled);
+      }
     } catch (_) {
       return const BarcodeResult(BarcodeStatus.storageError);
     }

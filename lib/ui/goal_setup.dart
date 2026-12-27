@@ -25,6 +25,8 @@ class _GoalSetupState extends State<GoalSetup> {
   ActivityLevel activity = ActivityLevel.sedentary;
   WeightGoal goal = WeightGoal.maintain;
   String? message;
+  int stage = 0;
+  double pace = 0.25;
 
   @override
   void initState() {
@@ -39,6 +41,9 @@ class _GoalSetupState extends State<GoalSetup> {
       activity = p.activity;
       goal = p.goal;
       excluded = p.pregnantOrBreastfeeding;
+      pace = GoalEstimate.lossPaces.contains(p.lossKgPerWeek)
+          ? p.lossKgPerWeek
+          : 0.25;
     }
   }
 
@@ -76,6 +81,7 @@ class _GoalSetupState extends State<GoalSetup> {
       activity: activity,
       goal: goal,
       pregnantOrBreastfeeding: excluded,
+      lossKgPerWeek: pace,
     );
   }
 
@@ -149,35 +155,144 @@ class _GoalSetupState extends State<GoalSetup> {
         onChanged: (_) => setState(() => message = null),
       );
 
+  void go(int next) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      stage = next;
+      message = null;
+    });
+  }
+
+  bool get measurementsValid {
+    final p = profile;
+    return p != null &&
+        p.heightCm >= 100 &&
+        p.heightCm <= 250 &&
+        p.weightKg >= 30 &&
+        p.weightKg <= 350 &&
+        p.age >= 18 &&
+        p.age <= 100 &&
+        !excluded;
+  }
+
+  String goalName(WeightGoal g) => switch (g) {
+    WeightGoal.lose => 'Lose weight',
+    WeightGoal.maintain => 'Maintain weight',
+    WeightGoal.gain => 'Gain weight',
+  };
+
   @override
   Widget build(BuildContext context) {
     final p = palette(widget.t);
     final current = profile;
     final estimate = current == null ? null : GoalEstimate.calculate(current);
     final n = int.tryParse(manual.text.trim());
-    return Scaffold(
-      appBar: AppBar(title: const Text('Daily calorie goal')),
-      body: ListView(
-        padding: const EdgeInsets.all(22),
-        children: [
-          SectionTitle('Set a manual goal', p),
-          const SizedBox(height: 12),
-          field(manual, 'Daily goal · kcal', integer: true),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: n != null && n > 0 && n <= 100000
-                ? () => Navigator.pop(context, n)
-                : null,
-            child: const Text('Use manual goal'),
-          ),
-          const SizedBox(height: 24),
-          SectionTitle('Personalized estimate', p),
-          const SizedBox(height: 8),
-          Text(
-            'Optional adult estimate. Your measurements stay on this device.',
-            style: TextStyle(color: p.dim),
-          ),
-          const SizedBox(height: 12),
+    final content = <Widget>[];
+    void gap() => content.add(const SizedBox(height: 12));
+    void heading(String title, String description) {
+      content.add(SectionTitle(title, p));
+      gap();
+      content.add(Text(description, style: TextStyle(color: p.dim)));
+      gap();
+    }
+
+    void next(String label, VoidCallback? action) {
+      gap();
+      content.add(FilledButton(onPressed: action, child: Text(label)));
+    }
+
+    void option(
+      String title,
+      String subtitle,
+      IconData icon,
+      VoidCallback action,
+    ) {
+      content.add(
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: p.accent),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: action,
+        ),
+      );
+    }
+
+    switch (stage) {
+      case 0:
+        heading(
+          'Choose a goal',
+          'Your current daily goal is ${widget.t.goal} kcal.',
+        );
+        option(
+          'Estimate my goal',
+          'Get an adult estimate using a few details.',
+          Icons.calculate_outlined,
+          () => go(1),
+        );
+        option(
+          'Set a manual goal',
+          'Enter a daily target you already know.',
+          Icons.edit_outlined,
+          () => go(6),
+        );
+        if (widget.t.prefs.getString(_profileKey) != null) {
+          gap();
+          content.add(
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final ok = await widget.t.prefs.remove(_profileKey);
+                      if (!mounted) return;
+                      if (ok) {
+                        for (final c in [height, feet, inches, weight, age]) {
+                          c.clear();
+                        }
+                        sex = null;
+                        activity = ActivityLevel.sedentary;
+                        goal = WeightGoal.maintain;
+                        excluded = false;
+                        pace = 0.25;
+                      }
+                      setState(
+                        () => message = ok
+                            ? 'Saved profile removed.'
+                            : 'Could not remove the profile.',
+                      );
+                    },
+              child: const Text('Clear saved profile'),
+            ),
+          );
+        }
+      case 1:
+        heading(
+          'What is your goal?',
+          'Choose the direction you want to work toward.',
+        );
+        for (final g in WeightGoal.values) {
+          content.add(
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                goal == g
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: goal == g ? p.accent : p.dim,
+              ),
+              title: Text(goalName(g)),
+              onTap: () => setState(() => goal = g),
+            ),
+          );
+        }
+        next('Continue', () => go(2));
+      case 2:
+        heading(
+          'Your measurements',
+          'For adults 18 and older. Details stay on this device.',
+        );
+        content.add(
           Wrap(
             spacing: 8,
             children: [
@@ -193,26 +308,30 @@ class _GoalSetupState extends State<GoalSetup> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (imperial)
+        );
+        gap();
+        if (imperial) {
+          content.add(
             Row(
               children: [
-                Expanded(child: field(feet, 'Height · ft')),
+                Expanded(child: field(feet, 'Height · ft', integer: true)),
                 const SizedBox(width: 8),
                 Expanded(child: field(inches, 'Height · in')),
               ],
-            )
-          else
-            field(height, 'Height · cm'),
-          const SizedBox(height: 8),
-          field(weight, imperial ? 'Weight · lb' : 'Weight · kg'),
-          const SizedBox(height: 8),
-          field(age, 'Age · years', integer: true),
-          const SizedBox(height: 16),
-          Text(
-            'Sex used in the equation',
-            style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
-          ),
+            ),
+          );
+        } else {
+          content.add(field(height, 'Height · cm'));
+        }
+        gap();
+        content.add(field(weight, imperial ? 'Weight · lb' : 'Weight · kg'));
+        gap();
+        content.add(field(age, 'Age · years', integer: true));
+        gap();
+        content.add(
+          Text('Sex used in the equation', style: TextStyle(color: p.text)),
+        );
+        content.add(
           Wrap(
             spacing: 8,
             children: [
@@ -224,12 +343,31 @@ class _GoalSetupState extends State<GoalSetup> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            'Activity level',
-            style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
+        );
+        content.add(
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Pregnant or breastfeeding'),
+            value: excluded,
+            onChanged: (v) => setState(() => excluded = v ?? false),
           ),
-          for (final a in ActivityLevel.values)
+        );
+        if (excluded) {
+          content.add(
+            Text(
+              'Ask a qualified clinician for an individual target.',
+              style: TextStyle(color: p.dim),
+            ),
+          );
+        }
+        next('Continue', measurementsValid ? () => go(3) : null);
+      case 3:
+        heading(
+          'Activity level',
+          'Choose the closest description of your usual activity.',
+        );
+        for (final a in ActivityLevel.values) {
+          content.add(
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(
@@ -240,32 +378,68 @@ class _GoalSetupState extends State<GoalSetup> {
               ),
               title: Text(a.name[0].toUpperCase() + a.name.substring(1)),
               subtitle: Text(a.description),
-              selected: activity == a,
               onTap: () => setState(() => activity = a),
             ),
-          const SizedBox(height: 8),
-          Text(
-            'Weight goal',
-            style: TextStyle(color: p.text, fontWeight: FontWeight.w600),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final g in WeightGoal.values)
-                ChoiceChip(
-                  label: Text(g.name[0].toUpperCase() + g.name.substring(1)),
-                  selected: goal == g,
-                  onSelected: (_) => setState(() => goal = g),
-                ),
-            ],
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Pregnant or breastfeeding'),
-            value: excluded,
-            onChanged: (v) => setState(() => excluded = v ?? false),
-          ),
-          const SizedBox(height: 8),
+          );
+        }
+        next('Continue', () => go(goal == WeightGoal.lose ? 4 : 5));
+      case 4:
+        heading(
+          'Weekly weight-loss pace',
+          'Choose a planning pace. Weight change includes water and lean mass and may differ from this estimate.',
+        );
+        for (final value in GoalEstimate.lossPaces) {
+          final candidate = current == null
+              ? null
+              : GoalEstimate.calculate(
+                  GoalProfile(
+                    heightCm: current.heightCm,
+                    weightKg: current.weightKg,
+                    age: current.age,
+                    sex: current.sex,
+                    activity: current.activity,
+                    goal: WeightGoal.lose,
+                    pregnantOrBreastfeeding: current.pregnantOrBreastfeeding,
+                    lossKgPerWeek: value,
+                  ),
+                );
+          content.add(
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                pace == value
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: pace == value ? p.accent : p.dim,
+              ),
+              title: Text('${value.toString()} kg/week'),
+              subtitle: candidate?.error == null
+                  ? null
+                  : const Text('Outside supported estimate limits'),
+              onTap: candidate?.error == null
+                  ? () => setState(() => pace = value)
+                  : null,
+            ),
+          );
+        }
+        if (estimate?.error != null) {
+          content.add(Text(estimate!.error!, style: TextStyle(color: p.dim)));
+        }
+        next(
+          'Review estimate',
+          estimate?.dailyKcal != null ? () => go(5) : null,
+        );
+        if (estimate?.error != null) {
+          content.add(
+            TextButton(onPressed: () => go(1), child: const Text('Edit goal')),
+          );
+        }
+      case 5:
+        heading(
+          'Review your goal',
+          'Estimates are starting points. Adjust based on your needs and progress.',
+        );
+        content.add(
           Panel(
             p,
             child: Column(
@@ -281,64 +455,96 @@ class _GoalSetupState extends State<GoalSetup> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  estimate?.error ??
-                      (estimate?.maintenanceKcal != null
-                          ? 'Estimated maintenance: ${estimate!.maintenanceKcal!.round()} kcal/day.'
-                          : 'Enter your measurements and select sex to see an estimate.'),
-                  style: TextStyle(color: p.dim),
-                ),
                 const SizedBox(height: 8),
                 Text(
-                  'Mifflin–St Jeor estimates resting energy. Activity multipliers are 1.2, 1.375, 1.55 and 1.725. Lose and gain use a 250 kcal adjustment, rounded to 50 kcal. Individual needs vary.',
-                  style: TextStyle(color: p.dim, fontSize: 13),
+                  estimate?.error ??
+                      'Estimated maintenance: ${estimate?.maintenanceKcal?.round() ?? 0} kcal/day.',
+                  style: TextStyle(color: p.dim),
                 ),
+                if (goal == WeightGoal.lose) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Selected pace: $pace kg/week. Initial reduction about ${GoalEstimate.initialDeficit(pace).round()} kcal/day.',
+                    style: TextStyle(color: p.dim),
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: estimate?.dailyKcal != null && !saving
-                ? () => saveProfile(target: estimate!.dailyKcal)
-                : null,
-            child: const Text('Use this goal'),
-          ),
-          TextButton(
-            onPressed: estimate?.dailyKcal != null && !saving
-                ? () => saveProfile()
-                : null,
-            child: const Text('Save profile only'),
-          ),
-          if (message != null) Text(message!, style: TextStyle(color: p.dim)),
-          const SizedBox(height: 8),
+        );
+        gap();
+        content.add(
           Text(
-            'For adults 18 and older. Estimates are unavailable during pregnancy or breastfeeding and for weight loss below BMI 18.5. A clinician can help with individual needs. Sources: Mifflin et al. (1990), PMID 2305711. NIDDK Body Weight Planner, niddk.nih.gov/bwp.',
-            style: TextStyle(color: p.dim, fontSize: 12, height: 1.4),
+            'Mifflin–St Jeor estimates resting energy with an activity multiplier. The initial pace uses a static 7,700 kcal/kg approximation. Actual weight and energy needs change over time. Loss estimates require BMI of at least 25 and use conservative intake and deficit limits.',
+            style: TextStyle(color: p.dim, fontSize: 13),
           ),
-          TextButton(
-            onPressed: saving
-                ? null
-                : () async {
-                    final ok = await widget.t.prefs.remove(_profileKey);
-                    if (mounted) {
-                      setState(() {
-                        message = ok
-                            ? 'Saved profile removed.'
-                            : 'Could not remove the saved profile.';
-                        for (final c in [height, feet, inches, weight, age]) {
-                          c.clear();
-                        }
-                        sex = null;
-                        activity = ActivityLevel.sedentary;
-                        goal = WeightGoal.maintain;
-                        excluded = false;
-                      });
-                    }
-                  },
-            child: const Text('Clear saved profile'),
+        );
+        content.add(
+          Text(
+            'Sources: Mifflin et al. (1990), PMID 2305711. NIDDK Body Weight Planner, niddk.nih.gov/bwp.',
+            style: TextStyle(color: p.dim, fontSize: 12),
           ),
-        ],
+        );
+        gap();
+        content.add(
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () => go(1),
+                child: const Text('Edit goal'),
+              ),
+              TextButton(
+                onPressed: () => go(2),
+                child: const Text('Edit measurements'),
+              ),
+              TextButton(
+                onPressed: () => go(3),
+                child: const Text('Edit activity'),
+              ),
+              if (goal == WeightGoal.lose)
+                TextButton(
+                  onPressed: () => go(4),
+                  child: const Text('Edit pace'),
+                ),
+            ],
+          ),
+        );
+        next(
+          'Apply goal',
+          estimate?.dailyKcal != null && !saving
+              ? () => saveProfile(target: estimate!.dailyKcal)
+              : null,
+        );
+      case 6:
+        heading('Manual goal', 'Enter a daily calorie target.');
+        content.add(field(manual, 'Daily goal · kcal', integer: true));
+        next(
+          'Apply manual goal',
+          n != null && n > 0 && n <= 100000
+              ? () => Navigator.pop(context, n)
+              : null,
+        );
+    }
+    if (message != null) {
+      content.add(Text(message!, style: TextStyle(color: p.dim)));
+    }
+    return PopScope<int>(
+      canPop: stage == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && stage != 0) {
+          go(switch (stage) {
+            1 || 6 => 0,
+            2 => 1,
+            3 => 2,
+            4 => 3,
+            _ => goal == WeightGoal.lose ? 4 : 3,
+          });
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Daily calorie goal')),
+        body: ListView(padding: const EdgeInsets.all(22), children: content),
       ),
     );
   }

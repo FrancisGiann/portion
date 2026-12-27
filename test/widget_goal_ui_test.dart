@@ -157,6 +157,20 @@ void main() {
       );
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Height · cm'), findsNothing);
+      Future<void> advance(String label) async {
+        final button = find.text(label);
+        await tester.scrollUntilVisible(
+          button,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await advance('Estimate my goal');
+      await advance('Continue');
       Future<void> enter(String label, String value) async {
         final f = find.widgetWithText(TextField, label);
         await tester.scrollUntilVisible(
@@ -179,8 +193,10 @@ void main() {
       );
       await tester.tap(male);
       await tester.pumpAndSettle();
+      await advance('Continue');
+      await advance('Continue');
       expect(result, isNull);
-      final use = find.text('Use this goal');
+      final use = find.text('Apply goal');
       await tester.scrollUntilVisible(
         use,
         250,

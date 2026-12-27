@@ -9,6 +9,7 @@ GoalProfile profile({
   ActivityLevel activity = ActivityLevel.moderate,
   WeightGoal goal = WeightGoal.maintain,
   bool excluded = false,
+  double pace = .25,
 }) => GoalProfile(
   heightCm: height,
   weightKg: weight,
@@ -17,6 +18,7 @@ GoalProfile profile({
   activity: activity,
   goal: goal,
   pregnantOrBreastfeeding: excluded,
+  lossKgPerWeek: pace,
 );
 
 void main() {
@@ -26,8 +28,9 @@ void main() {
     expect(maintenance.maintenanceKcal, closeTo(2759, .001));
     expect(maintenance.dailyKcal, 2750);
     expect(
-      GoalEstimate.calculate(profile(goal: WeightGoal.lose)).dailyKcal,
-      2500,
+      GoalEstimate.calculate(profile(weight: 90, goal: WeightGoal.lose))
+          .dailyKcal,
+      2650,
     );
     expect(
       GoalEstimate.calculate(profile(goal: WeightGoal.gain)).dailyKcal,
@@ -43,6 +46,21 @@ void main() {
     );
     expect(female.restingKcal, 1320.25);
     expect(female.dailyKcal, 1600);
+  });
+
+  test('supports a half-kilo pace and rejects large deficits', () {
+    expect(
+      GoalEstimate.calculate(
+        profile(weight: 90, goal: WeightGoal.lose, pace: .5),
+      ).dailyKcal,
+      2350,
+    );
+    expect(
+      GoalEstimate.calculate(
+        profile(weight: 90, goal: WeightGoal.lose, pace: 1),
+      ).dailyKcal,
+      isNull,
+    );
   });
 
   test('rejects unsafe and invalid inputs', () {

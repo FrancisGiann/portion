@@ -39,6 +39,15 @@ class _Store extends TrackerStore {
   @override
   Future<int> goal(String date) async => target;
   @override
+  Future<List<LogEntry>> logsBetween(String first, String last) async => rows
+      .values
+      .where((e) => e.date.compareTo(first) >= 0 && e.date.compareTo(last) <= 0)
+      .toList();
+  @override
+  Future<Map<String, int>> goalsBetween(String first, String last) async => {
+    first: target,
+  };
+  @override
   Future<void> setGoal(String date, int value) async {
     target = value;
   }

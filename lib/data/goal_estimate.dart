@@ -28,6 +28,7 @@ class GoalProfile {
   final ActivityLevel activity;
   final WeightGoal goal;
   final bool pregnantOrBreastfeeding;
+  final double lossKgPerWeek;
   const GoalProfile({
     required this.heightCm,
     required this.weightKg,
@@ -36,6 +37,7 @@ class GoalProfile {
     required this.activity,
     required this.goal,
     this.pregnantOrBreastfeeding = false,
+    this.lossKgPerWeek = 0.25,
   });
 
   String encode() => jsonEncode({
@@ -46,6 +48,7 @@ class GoalProfile {
     'activity': activity.name,
     'goal': goal.name,
     'pregnantOrBreastfeeding': pregnantOrBreastfeeding,
+    'lossKgPerWeek': lossKgPerWeek,
   });
 
   static GoalProfile? decode(String? value) {
@@ -61,6 +64,7 @@ class GoalProfile {
         goal: WeightGoal.values.byName(data['goal'] as String),
         pregnantOrBreastfeeding:
             data['pregnantOrBreastfeeding'] as bool? ?? false,
+        lossKgPerWeek: (data['lossKgPerWeek'] as num?)?.toDouble() ?? 0.25,
       );
     } catch (_) {
       return null;
@@ -81,8 +85,14 @@ class GoalEstimate {
   factory GoalEstimate.invalid(String error) =>
       GoalEstimate._(null, null, null, error);
 
-  // Mifflin–St Jeor resting energy equation for adults. Activity multipliers
-  // and the 250 kcal adjustment are approximate planning assumptions.
+  static const lossPaces = [0.25, 0.5, 0.75, 1.0];
+
+  // This static energy-density approximation is only an initial planning
+  // assumption. Weight changes include water and lean mass, and energy
+  // expenditure changes over time. It cannot predict fat loss.
+  static double initialDeficit(double kgPerWeek) => kgPerWeek * 7700 / 7;
+
+  // Mifflin–St Jeor resting energy equation for adults.
   factory GoalEstimate.calculate(GoalProfile p) {
     if (!p.heightCm.isFinite ||
         !p.weightKg.isFinite ||
@@ -102,9 +112,9 @@ class GoalEstimate {
       );
     }
     final bmi = p.weightKg / ((p.heightCm / 100) * (p.heightCm / 100));
-    if (p.goal == WeightGoal.lose && bmi < 18.5) {
+    if (p.goal == WeightGoal.lose && bmi < 25) {
       return GoalEstimate.invalid(
-        'Weight loss is not suggested at this BMI. Discuss your goal with a qualified clinician.',
+        'A weight-loss estimate is available for adults with a BMI of 25 or higher. Discuss individual needs with a qualified clinician.',
       );
     }
     final resting =
@@ -113,13 +123,25 @@ class GoalEstimate {
         5 * p.age +
         (p.sex == EstimateSex.male ? 5 : -161);
     final maintenance = resting * p.activity.multiplier;
+    if (p.goal == WeightGoal.lose && !lossPaces.contains(p.lossKgPerWeek)) {
+      return GoalEstimate.invalid('Choose a supported weekly pace.');
+    }
+    final deficit = initialDeficit(p.lossKgPerWeek);
+    final minimum = p.sex == EstimateSex.female ? 1200 : 1500;
+    if (p.goal == WeightGoal.lose &&
+        (deficit > 900 ||
+            deficit > maintenance * 0.30 ||
+            maintenance - deficit < minimum)) {
+      return GoalEstimate.invalid(
+        'This pace needs a large calorie reduction. Choose a slower pace or ask a qualified clinician for guidance.',
+      );
+    }
     final adjustment = switch (p.goal) {
-      WeightGoal.lose => -250,
-      WeightGoal.maintain => 0,
-      WeightGoal.gain => 250,
+      WeightGoal.lose => -deficit,
+      WeightGoal.maintain => 0.0,
+      WeightGoal.gain => 250.0,
     };
     final target = ((maintenance + adjustment) / 50).round() * 50;
-    final minimum = p.sex == EstimateSex.female ? 1200 : 1500;
     if (target < minimum || target > 6000) {
       return GoalEstimate.invalid(
         'The estimate falls outside the supported range. Ask a qualified clinician for a target.',

@@ -148,7 +148,7 @@ class Food {
   final Nutrition nutrition;
   final List<PortionUnit> units;
   final bool estimated;
-  final String? sourceUrl, verifiedAt;
+  final String? sourceUrl, verifiedAt, barcode;
   const Food({
     required this.id,
     required this.name,
@@ -164,6 +164,7 @@ class Food {
     this.estimated = true,
     this.sourceUrl,
     this.verifiedAt,
+    this.barcode,
   });
   factory Food.fromJson(Map<String, dynamic> j) => Food(
     id: j['id'] as String,
@@ -184,6 +185,7 @@ class Food {
     estimated: j['estimated'] as bool? ?? true,
     sourceUrl: j['sourceUrl'] as String?,
     verifiedAt: j['verifiedAt'] as String?,
+    barcode: j['barcode'] as String?,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -200,6 +202,7 @@ class Food {
     'estimated': estimated,
     'sourceUrl': sourceUrl,
     'verifiedAt': verifiedAt,
+    'barcode': barcode,
   };
   bool get valid =>
       name.trim().isNotEmpty &&

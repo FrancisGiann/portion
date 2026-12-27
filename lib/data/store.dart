@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'food_search.dart';
 import 'models.dart';
 
 class TrackerStore {
@@ -13,14 +15,15 @@ class TrackerStore {
     final path = '${await getDatabasesPath()}/tracker.db';
     final db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, _) async {
         await db.execute(
-          'CREATE TABLE foods (id TEXT PRIMARY KEY, name TEXT NOT NULL, aliases TEXT NOT NULL, data TEXT NOT NULL)',
+          'CREATE TABLE foods (id TEXT PRIMARY KEY, name TEXT NOT NULL, aliases TEXT NOT NULL, data TEXT NOT NULL, sortKey TEXT NOT NULL DEFAULT \'\', rank INTEGER NOT NULL DEFAULT 0, barcode TEXT)',
         );
+        await _createFoodIndexes(db);
         await db.execute(
           'CREATE TABLE logs (id TEXT PRIMARY KEY, date TEXT NOT NULL, timestamp INTEGER NOT NULL, name TEXT NOT NULL, portion TEXT NOT NULL, source TEXT NOT NULL, nutrition TEXT NOT NULL, details TEXT, deleted INTEGER NOT NULL DEFAULT 0)',
         );
@@ -50,6 +53,35 @@ class TrackerStore {
             'CREATE TABLE IF NOT EXISTS pending (id TEXT PRIMARY KEY, data TEXT NOT NULL)',
           );
         }
+        if (oldVersion < 3) {
+          await db.execute(
+            "ALTER TABLE foods ADD COLUMN sortKey TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            'ALTER TABLE foods ADD COLUMN rank INTEGER NOT NULL DEFAULT 0',
+          );
+          await db.execute('ALTER TABLE foods ADD COLUMN barcode TEXT');
+          await _createFoodIndexes(db);
+          var offset = 0;
+          while (true) {
+            final rows = await db.query(
+              'foods',
+              orderBy: 'id',
+              limit: 250,
+              offset: offset,
+            );
+            if (rows.isEmpty) break;
+            final batch = db.batch();
+            for (final row in rows) {
+              final food = Food.fromJson(
+                jsonDecode(row['data'] as String) as Map<String, dynamic>,
+              );
+              _indexFood(batch, food);
+            }
+            await batch.commit(noResult: true);
+            offset += rows.length;
+          }
+        }
       },
     );
     final store = TrackerStore(db);
@@ -57,34 +89,90 @@ class TrackerStore {
     return store;
   }
 
-  Future<void> importSeed() async {
-    final json = jsonDecode(
-      await rootBundle.loadString('assets/ph_foods.json'),
-    ) as Map<String, dynamic>;
-    final version = '${json['version']}';
-    final foods = (json['foods'] as List)
-        .map((e) => Food.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
-    if (foods.any((f) => !f.valid)) {
-      throw const FormatException('Invalid bundled food');
+  static const seedVersion = '3';
+
+  static Future<void> _createFoodIndexes(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS foods_browse ON foods(rank, sortKey, id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS foods_barcode ON foods(barcode)',
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS food_tokens (token TEXT NOT NULL, foodId TEXT NOT NULL, PRIMARY KEY(token, foodId)) WITHOUT ROWID',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS food_tokens_food ON food_tokens(foodId)',
+    );
+  }
+
+  static int _rank(Food food) => food.id.startsWith('ph:')
+      ? 0
+      : food.id.startsWith('custom:')
+      ? 1
+      : food.brand.isEmpty
+      ? 2
+      : 3;
+
+  static void _indexFood(Batch batch, Food food) {
+    final key = normalizeFoodSearch(food.name);
+    batch.update(
+      'foods',
+      {'sortKey': key, 'rank': _rank(food), 'barcode': food.barcode},
+      where: 'id = ?',
+      whereArgs: [food.id],
+    );
+    batch.delete('food_tokens', where: 'foodId = ?', whereArgs: [food.id]);
+    for (final token in foodSearchTokens(
+      '${food.name} ${food.aliases} ${food.brand}',
+    )) {
+      batch.insert('food_tokens', {'token': token, 'foodId': food.id});
     }
-    await db.transaction((tx) async {
-      final versionRows = await tx.query(
-        'metadata',
-        where: 'key = ?',
-        whereArgs: ['seed_version'],
+  }
+
+  Future<void> importSeed() async {
+    final versionRows = await db.query(
+      'metadata',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['seed_version'],
+      limit: 1,
+    );
+    if (versionRows.isNotEmpty && versionRows.first['value'] == seedVersion) {
+      return;
+    }
+    final temp = await Directory.systemTemp.createTemp('portion_catalog_');
+    try {
+      final catalog = await rootBundle.load('assets/food_catalog_v3.sqlite');
+      final file = await File('${temp.path}/catalog.sqlite').writeAsBytes(
+        catalog.buffer.asUint8List(
+          catalog.offsetInBytes,
+          catalog.lengthInBytes,
+        ),
+        flush: true,
       );
-      if (versionRows.isNotEmpty && versionRows.first['value'] == version) {
-        return;
+      await db.execute('ATTACH DATABASE ? AS portion_seed', [file.path]);
+      try {
+        await db.transaction((tx) async {
+          await tx.execute(
+            'INSERT OR IGNORE INTO foods(id, name, aliases, data, sortKey, rank, barcode) '
+            'SELECT id, name, aliases, data, sortKey, rank, barcode FROM portion_seed.foods',
+          );
+          await tx.execute(
+            'INSERT OR IGNORE INTO food_tokens(token, foodId) '
+            'SELECT token, foodId FROM portion_seed.food_tokens',
+          );
+          await tx.insert('metadata', {
+            'key': 'seed_version',
+            'value': seedVersion,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        });
+      } finally {
+        await db.execute('DETACH DATABASE portion_seed');
       }
-      for (final f in foods) {
-        await _putFood(tx, f);
-      }
-      await tx.insert('metadata', {
-        'key': 'seed_version',
-        'value': version,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    });
+    } finally {
+      await temp.delete(recursive: true);
+    }
   }
 
   static Future<void> _putFood(DatabaseExecutor tx, Food f) async {
@@ -94,7 +182,14 @@ class TrackerStore {
       'name': f.name,
       'aliases': '${f.aliases} ${f.brand}',
       'data': jsonEncode(f.toJson()),
+      'sortKey': normalizeFoodSearch(f.name),
+      'rank': _rank(f),
+      'barcode': f.barcode,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await tx.delete('food_tokens', where: 'foodId = ?', whereArgs: [f.id]);
+    for (final token in foodSearchTokens('${f.name} ${f.aliases} ${f.brand}')) {
+      await tx.insert('food_tokens', {'token': token, 'foodId': f.id});
+    }
   }
 
   /// Cache a verified lookup without creating a log entry.
@@ -102,23 +197,86 @@ class TrackerStore {
     await db.transaction((tx) => _putFood(tx, food));
   }
 
-  Future<List<Food>> search(String query, {int limit = 60}) async {
-    final escaped = query
-        .trim()
-        .replaceAll('\\', '\\\\')
-        .replaceAll('%', '\\%')
-        .replaceAll('_', '\\_');
+  Future<FoodPage> searchPage(
+    String query, {
+    FoodCursor? after,
+    int limit = 40,
+  }) async {
+    final size = limit.clamp(1, 100);
+    final tokens = foodSearchTokens(query).take(8).toList();
+    final clauses = <String>[];
+    final args = <Object?>[];
+    if (tokens.isNotEmpty) {
+      final parts = <String>[];
+      for (final token in tokens) {
+        // Tokens contain only ASCII letters and digits. Incrementing the
+        // last code unit gives an exclusive upper bound for the prefix.
+        final upper =
+            token.substring(0, token.length - 1) +
+            String.fromCharCode(token.codeUnitAt(token.length - 1) + 1);
+        parts.add(
+          'SELECT foodId FROM food_tokens WHERE token >= ? AND token < ?',
+        );
+        args.addAll([token, upper]);
+      }
+      clauses.add('f.id IN (${parts.join(' INTERSECT ')})');
+    }
+    if (after != null) {
+      clauses.add(
+        '(f.rank > ? OR (f.rank = ? AND (f.sortKey > ? OR (f.sortKey = ? AND f.id > ?))))',
+      );
+      args.addAll([
+        after.rank,
+        after.rank,
+        after.sortKey,
+        after.sortKey,
+        after.id,
+      ]);
+    }
+    final where = clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}';
+    args.add(size + 1);
     final rows = await db.rawQuery(
-      "SELECT data FROM foods WHERE name LIKE ? ESCAPE '\\' OR aliases LIKE ? ESCAPE '\\' ORDER BY name COLLATE NOCASE LIMIT ?",
-      ['%$escaped%', '%$escaped%', limit],
+      'SELECT f.id, f.rank, f.sortKey, f.data FROM foods f $where ORDER BY f.rank, f.sortKey, f.id LIMIT ?',
+      args,
     );
-    return rows
+    final hasMore = rows.length > size;
+    final pageRows = hasMore ? rows.take(size).toList() : rows;
+    final foods = pageRows
         .map(
           (r) => Food.fromJson(
             jsonDecode(r['data'] as String) as Map<String, dynamic>,
           ),
         )
         .toList();
+    final last = pageRows.isEmpty ? null : pageRows.last;
+    return FoodPage(
+      foods,
+      hasMore && last != null
+          ? FoodCursor(
+              last['rank'] as int,
+              last['sortKey'] as String,
+              last['id'] as String,
+            )
+          : null,
+    );
+  }
+
+  Future<List<Food>> search(String query, {int limit = 60}) async =>
+      (await searchPage(query, limit: limit)).foods;
+
+  Future<Food?> foodByBarcode(String barcode) async {
+    final rows = await db.query(
+      'foods',
+      where: 'barcode = ?',
+      whereArgs: [barcode],
+      orderBy: 'rank, id',
+      limit: 1,
+    );
+    return rows.isEmpty
+        ? null
+        : Food.fromJson(
+            jsonDecode(rows.first['data'] as String) as Map<String, dynamic>,
+          );
   }
 
   Future<Food?> food(String id) async {
@@ -265,6 +423,25 @@ class TrackerStore {
       orderBy: 'timestamp DESC, id DESC',
     );
     return rows.map(LogEntry.fromRow).toList();
+  }
+
+  Future<List<LogEntry>> logsBetween(String first, String last) async {
+    final rows = await db.query(
+      'logs',
+      where: 'date >= ? AND date <= ? AND deleted = 0',
+      whereArgs: [first, last],
+      orderBy: 'date, timestamp DESC, id DESC',
+    );
+    return rows.map(LogEntry.fromRow).toList();
+  }
+
+  /// Include the last goal before the range because goals carry forward.
+  Future<Map<String, int>> goalsBetween(String first, String last) async {
+    final rows = await db.rawQuery(
+      'SELECT date, kcal FROM goals WHERE (date >= ? AND date <= ?) OR date = (SELECT MAX(date) FROM goals WHERE date < ?) ORDER BY date',
+      [first, last, first],
+    );
+    return {for (final row in rows) row['date'] as String: row['kcal'] as int};
   }
 
   Future<List<String>> trackedDates() async {

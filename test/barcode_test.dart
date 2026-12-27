@@ -29,6 +29,12 @@ class _MemoryDatabase extends Fake implements Database {
     int? offset,
   }) async {
     expect(table, 'foods');
+    if (where == 'barcode = ?') {
+      return foods.values
+          .where((f) => f['barcode'] == whereArgs!.single)
+          .take(limit ?? 100)
+          .toList();
+    }
     expect(where, 'id = ?');
     final row = foods[whereArgs!.single];
     return row == null ? [] : [row];
@@ -45,12 +51,19 @@ class _MemoryTransaction extends Fake implements Transaction {
   final Map<String, Map<String, Object?>> foods;
   _MemoryTransaction(this.foods);
   @override
+  Future<int> delete(
+    String table, {
+    String? where,
+    List<Object?>? whereArgs,
+  }) async => 0;
+  @override
   Future<int> insert(
     String table,
     Map<String, Object?> values, {
     String? nullColumnHack,
     ConflictAlgorithm? conflictAlgorithm,
   }) async {
+    if (table == 'food_tokens') return 1;
     expect(table, 'foods');
     foods[values['id'] as String] = Map.of(values);
     return 1;

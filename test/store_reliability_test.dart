@@ -47,7 +47,9 @@ class _Executor extends Fake implements DatabaseExecutor {
   }) async {
     if (failTable() == table) throw StateError('Simulated storage failure');
     final rows = tables.putIfAbsent(table, () => {});
-    final id = values['id'] as String;
+    final id = table == 'food_tokens'
+        ? '${values['foodId']}:${values['token']}'
+        : values['id'] as String;
     if (rows.containsKey(id) && conflictAlgorithm == ConflictAlgorithm.abort) {
       throw StateError('Duplicate');
     }
