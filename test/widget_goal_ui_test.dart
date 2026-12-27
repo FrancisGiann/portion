@@ -19,16 +19,18 @@ Future<Tracker> _tracker() async {
 }
 
 void main() {
-  testWidgets('Studio progress preview keeps the meter and labels together', (
+  testWidgets('Studio daily summary anchors its header and progress panel', (
     tester,
   ) async {
-    final tracker = await _tracker()..streak = 12;
+    final tracker = await _tracker()
+      ..streak = 12;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox(
               width: 340,
+              height: 220,
               child: WidgetPreview(tracker, layout: 'Progress & Streak'),
             ),
           ),
@@ -38,11 +40,49 @@ void main() {
     final headline = tester.getRect(find.text('2,000 kcal left'));
     final bar = tester.getRect(find.byType(LinearProgressIndicator));
     final eaten = tester.getRect(find.text('0 eaten'));
-    final goal = tester.getRect(find.text('2000 goal'));
-    expect(find.text('12 days'), findsOneWidget);
-    expect(bar.top - headline.bottom, 12);
-    expect(eaten.top - bar.bottom, 8);
+    final goal = tester.getRect(find.text('2,000 goal'));
+    final today = tester.getRect(find.text('Today'));
+    final streak = tester.getRect(find.text('12'));
+    expect(find.bySemanticsLabel('12 day streak'), findsOneWidget);
+    expect(today.center.dy, closeTo(streak.center.dy, 2));
+    expect(today.bottom, lessThan(headline.top));
+    expect(headline.bottom, lessThan(eaten.top));
+    expect(bar.top - eaten.bottom, 6);
     expect(goal.right, bar.right);
+    final preview = tester.getRect(find.byType(WidgetPreview));
+    expect(preview.bottom - bar.bottom, lessThanOrEqualTo(20));
+    expect(today.top - preview.top, lessThanOrEqualTo(21));
+    await tester.pumpWidget(const SizedBox.shrink());
+    tracker.dispose();
+  });
+
+  testWidgets('Studio layouts fit narrow and short preview sizes', (
+    tester,
+  ) async {
+    final tracker = await _tracker();
+    for (final layout in widgetLayouts) {
+      for (final size in [
+        const Size(160, 60),
+        const Size(160, 140),
+        const Size(260, 95),
+        const Size(300, 150),
+        const Size(340, 220),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: WidgetPreview(tracker, layout: layout),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: '$layout $size');
+      }
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     tracker.dispose();
   });
@@ -80,6 +120,8 @@ void main() {
       250,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(progress);
+    await tester.pumpAndSettle();
     await tester.tap(progress);
     await tester.pumpAndSettle();
     final writes = calls.where((c) => c.method == 'configure').toList();

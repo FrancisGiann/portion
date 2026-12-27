@@ -66,20 +66,25 @@ class WidgetPreview extends StatelessWidget {
           )!
         : p.ring;
     final remaining = kcalText(t.remaining.abs().toDouble());
-    final streak = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(Icons.local_fire_department_outlined, color: accent, size: 18),
-        Text(
-          '${t.streak} ${t.streak == 1 ? 'day' : 'days'}',
-          style: TextStyle(
-            color: accent,
-            fontSize: 13,
-            fontFeatures: tabular,
-            fontWeight: FontWeight.w500,
+    final streak = Semantics(
+      label: '${t.streak} day streak',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.local_fire_department_outlined, color: accent, size: 18),
+          const SizedBox(width: 4),
+          Text(
+            '${t.streak}',
+            style: TextStyle(
+              color: accent,
+              fontSize: 15,
+              fontFeatures: tabular,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
     final bar = ClipRRect(
       borderRadius: BorderRadius.circular(8),
@@ -90,120 +95,204 @@ class WidgetPreview extends StatelessWidget {
         color: accent,
       ),
     );
-    return Container(
-      constraints: const BoxConstraints(minHeight: 135),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      decoration: BoxDecoration(
-        color: p.bg,
-        border: Border.all(color: p.line),
-        borderRadius: BorderRadius.circular(25),
+    final title = Text(
+      'Today',
+      style: TextStyle(
+        color: p.text,
+        fontSize: 16,
+        height: 1.1,
+        fontWeight: FontWeight.w800,
       ),
-      child: layout == 'Nutrition'
-          ? Row(
-              children: [
-                Ring(
-                  progress: t.displayed / t.goal,
-                  palette: p,
-                  size: 100,
-                  over: over,
-                  reduced: true,
-                  child: Text(
-                    remaining,
-                    style: TextStyle(
-                      color: p.text,
-                      fontSize: 22,
-                      fontFeatures: tabular,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    children: [
-                      for (final item in [
-                        ('Protein', t.total.protein),
-                        ('Carbs', t.total.carbs),
-                        ('Fat', t.total.fat),
-                      ])
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              item.$1,
-                              style: TextStyle(color: p.dim, fontSize: 13),
-                            ),
-                            Text(
-                              item.$2 == null ? '—' : '${item.$2!.round()} g',
-                              style: TextStyle(
-                                color: p.text,
-                                fontFeatures: tabular,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: remaining,
-                              style: TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w700,
-                                color: over ? accent : p.text,
-                                fontFeatures: tabular,
-                              ),
-                            ),
-                            TextSpan(
-                              text: over ? ' kcal over' : ' kcal left',
-                              style: TextStyle(fontSize: 13, color: p.dim),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (layout == 'Progress & Streak') streak,
-                  ],
-                ),
-                const SizedBox(height: 12),
-                bar,
-                const SizedBox(height: 8),
+    );
+    Widget headline(double size) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: remaining,
+            style: TextStyle(
+              fontSize: size,
+              letterSpacing: -1.7,
+              fontWeight: FontWeight.w700,
+              color: over ? accent : p.text,
+              fontFeatures: tabular,
+            ),
+          ),
+          TextSpan(
+            text: over ? ' kcal over' : ' kcal left',
+            style: TextStyle(
+              fontSize: size * .35,
+              letterSpacing: 0,
+              fontWeight: FontWeight.w500,
+              color: p.dim,
+            ),
+          ),
+        ],
+      ),
+      style: const TextStyle(height: 1.0),
+    );
+    final footer = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '${kcalText(t.displayed.toDouble())} eaten',
+              style: TextStyle(
+                color: p.dim,
+                fontSize: 12,
+                height: 1.1,
+                fontFeatures: tabular,
+              ),
+            ),
+            Text(
+              '${kcalText(t.goal.toDouble())} goal',
+              style: TextStyle(
+                color: p.dim,
+                fontSize: 12,
+                height: 1.1,
+                fontFeatures: tabular,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        bar,
+      ],
+    );
+    Widget macros(double ringSize) => Row(
+      children: [
+        Ring(
+          progress: t.displayed / t.goal,
+          palette: p,
+          size: ringSize,
+          over: over,
+          reduced: true,
+          child: Text(
+            remaining,
+            style: TextStyle(
+              color: over ? accent : p.text,
+              fontSize: 19,
+              fontFeatures: tabular,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        SizedBox(width: ringSize < 76 ? 8 : 12),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final item in [
+                ('Protein', t.total.protein),
+                ('Carbs', t.total.carbs),
+                ('Fat', t.total.fat),
+              ])
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    Text(item.$1, style: TextStyle(color: p.dim, fontSize: 13)),
                     Text(
-                      '${t.displayed} eaten',
-                      style: TextStyle(
-                        color: p.dim,
-                        fontSize: 12,
-                        fontFeatures: tabular,
-                      ),
-                    ),
-                    Text(
-                      '${t.goal} goal',
-                      style: TextStyle(
-                        color: p.dim,
-                        fontSize: 12,
-                        fontFeatures: tabular,
-                      ),
+                      item.$2 == null ? '—' : '${item.$2!.round()} g',
+                      style: TextStyle(color: p.text, fontFeatures: tabular),
                     ),
                   ],
                 ),
-              ],
-            ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 210;
+        final short = constraints.maxHeight < 95;
+        final fullNutrition = constraints.maxHeight >= 145;
+        return Container(
+          constraints: const BoxConstraints(minHeight: 174),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact
+                ? 12
+                : constraints.maxWidth < 280
+                ? 14
+                : 20,
+            vertical: short
+                ? 5
+                : constraints.maxHeight < 110
+                ? 6
+                : constraints.maxHeight < 165
+                ? 10
+                : 18,
+          ),
+          decoration: BoxDecoration(
+            color: p.bg,
+            border: Border.all(color: p.line),
+            borderRadius: BorderRadius.circular(25),
+          ),
+          child: compact && constraints.maxHeight >= 110
+              ? Center(
+                  child: Ring(
+                    progress: t.displayed / t.goal,
+                    palette: p,
+                    size: 86,
+                    over: over,
+                    reduced: true,
+                    child: Text(
+                      remaining,
+                      style: TextStyle(color: p.text, fontSize: 22),
+                    ),
+                  ),
+                )
+              : compact || short
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [headline(short ? 19 : 23), bar],
+                )
+              : layout == 'Nutrition'
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (fullNutrition) title,
+                    SizedBox(
+                      height: fullNutrition ? 76 : 65,
+                      child: macros(
+                        constraints.maxWidth < 300 || !fullNutrition ? 60 : 76,
+                      ),
+                    ),
+                    if (fullNutrition) footer,
+                  ],
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        title,
+                        if (layout == 'Progress & Streak') streak,
+                      ],
+                    ),
+                    headline(
+                      ((constraints.maxHeight < 110
+                                  ? 24.0
+                                  : constraints.maxWidth < 250
+                                  ? 30.0
+                                  : constraints.maxHeight < 145 ||
+                                        constraints.maxWidth < 300
+                                  ? 36.0
+                                  : 44.0) -
+                              (remaining.length - 5).clamp(0, 20) * 3)
+                          .clamp(16.0, 44.0),
+                    ),
+                    footer,
+                  ],
+                ),
+        );
+      },
     );
   }
 }
@@ -518,17 +607,24 @@ class _LayoutThumbnail extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    line(26, p.text),
+                    line(18, p.text),
                     if (layout == 'Progress & Streak')
                       Icon(
-                        Icons.local_fire_department,
+                        Icons.local_fire_department_outlined,
                         size: 11,
                         color: p.ring,
                       ),
                   ],
                 ),
-                line(55, p.ring),
-                line(35, p.dim),
+                line(32, p.text),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    line(35, p.dim),
+                    const SizedBox(height: 2),
+                    line(56, p.ring),
+                  ],
+                ),
               ],
             ),
     );

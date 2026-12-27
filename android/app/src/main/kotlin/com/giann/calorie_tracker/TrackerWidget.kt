@@ -142,10 +142,10 @@ class TrackerWidget : AppWidgetProvider() {
             catch (_: RuntimeException) { /* The next update will retry scheduling. */ }
         }
         private fun format(n: Int): String = NumberFormat.getIntegerInstance(Locale.US).format(n)
-        private fun remainingText(n: Int, over: Boolean, dim: Int): CharSequence {
+        private fun remainingText(n: Int, over: Boolean, dim: Int, labelScale: Float = .44f): CharSequence {
             val amount = format(kotlin.math.abs(n))
             val text = SpannableString("$amount kcal ${if (over) "over" else "left"}")
-            text.setSpan(RelativeSizeSpan(.44f), amount.length, text.length, 0)
+            text.setSpan(RelativeSizeSpan(labelScale), amount.length, text.length, 0)
             text.setSpan(StyleSpan(android.graphics.Typeface.NORMAL), amount.length, text.length, 0)
             text.setSpan(ForegroundColorSpan(dim), amount.length, text.length, 0)
             return text
@@ -261,7 +261,7 @@ class TrackerWidget : AppWidgetProvider() {
             views.setInt(R.id.widget_root, "setBackgroundResource", style.drawable)
             val density = context.resources.displayMetrics.density
             fun dp(value: Int) = (value * density).roundToInt()
-            val inset = if (compact) 12 else 20
+            val inset = if (compact) 12 else if (width < 280) 14 else 20
             val shortCompact = (compact && !ringCompact && height <= 75) || shortWide
             val verticalInset = when {
                 shortCompact -> 5
@@ -271,13 +271,23 @@ class TrackerWidget : AppWidgetProvider() {
             views.setViewPadding(R.id.widget_root, dp(inset), dp(verticalInset), dp(inset), dp(verticalInset))
             views.setTextViewTextSize(R.id.compact_left, android.util.TypedValue.COMPLEX_UNIT_SP,
                 if (shortWide) 24f else if (shortCompact) 19f else 23f)
+            val headlineSize = when {
+                height < 110 -> 24f
+                width < 250 -> 30f
+                height < 145 || width < 300 -> 36f
+                else -> 44f
+            }
+            val extraDigits = (format(kotlin.math.abs(remaining)).length - 5).coerceAtLeast(0)
             views.setTextViewTextSize(R.id.full_left, android.util.TypedValue.COMPLEX_UNIT_SP,
-                if (height >= 110) 36f else 30f)
+                (headlineSize - extraDigits * 3f).coerceAtLeast(16f))
             views.setViewVisibility(R.id.full_streak_group, if (layout == "Progress & Streak") View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.compact_bar, if ((compact && !ringCompact) || shortWide) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.compact_ring, if (ringCompact) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.full_bar, if (!compact && !shortWide && layout != "Nutrition") View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.nutrition, if (!compact && !shortWide && layout == "Nutrition") View.VISIBLE else View.GONE)
+            val fullNutrition = height >= 145
+            for (view in intArrayOf(R.id.nutrition_today, R.id.nutrition_footer))
+                views.setViewVisibility(view, if (fullNutrition) View.VISIBLE else View.GONE)
             val recent = day?.optJSONArray("recent")
             views.setViewVisibility(R.id.history,
                 if (historyCapacity > 0 && (recent?.length() ?: 0) > 0) View.VISIBLE else View.GONE)
@@ -288,14 +298,23 @@ class TrackerWidget : AppWidgetProvider() {
             views.setImageViewBitmap(R.id.full_track, trackBitmap)
             views.setImageViewBitmap(R.id.compact_ring, ringBitmap)
             views.setImageViewBitmap(R.id.nutrition_ring, ringBitmap)
-            views.setTextViewText(R.id.full_left, left)
+            views.setTextViewText(R.id.full_left, remainingText(remaining, over, style.dim, .35f))
             views.setTextColor(R.id.full_left, if (over) active else style.text)
+            views.setTextColor(R.id.full_today, style.text)
             views.setImageViewBitmap(R.id.full_flame, flameBitmap)
-            views.setTextViewText(R.id.full_streak, "$streak ${if (streak == 1) "day" else "days"}")
+            views.setTextViewText(R.id.full_streak, "$streak")
+            views.setContentDescription(R.id.full_streak_group, "$streak day streak")
             views.setTextColor(R.id.full_streak, active)
-            views.setTextViewText(R.id.full_eaten, "${format(kcal)} eaten")
-            views.setTextViewText(R.id.full_goal, "${format(goal)} goal")
-            for (view in intArrayOf(R.id.full_eaten, R.id.full_goal)) views.setTextColor(view, style.dim)
+            views.setImageViewBitmap(R.id.nutrition_track, trackBitmap)
+            views.setTextColor(R.id.nutrition_today, style.text)
+            for (view in intArrayOf(R.id.full_eaten, R.id.nutrition_eaten)) {
+                views.setTextViewText(view, "${format(kcal)} eaten")
+                views.setTextColor(view, style.dim)
+            }
+            for (view in intArrayOf(R.id.full_goal, R.id.nutrition_goal)) {
+                views.setTextViewText(view, "${format(goal)} goal")
+                views.setTextColor(view, style.dim)
+            }
             for ((view, label, key) in listOf(Triple(R.id.protein, "Protein", "protein"),
                 Triple(R.id.carbs, "Carbs", "carbs"), Triple(R.id.fat, "Fat", "fat"))) {
                 val value = day?.optDouble(key, Double.NaN) ?: Double.NaN

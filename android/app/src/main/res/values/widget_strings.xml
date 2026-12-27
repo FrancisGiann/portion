@@ -1,4 +1,5 @@
 <resources>
+    <string name="widget_today">Today</string>
     <string name="app_name">Portion</string>
     <string name="widget_description">Read-only calorie progress and meal history</string>
 </resources>
