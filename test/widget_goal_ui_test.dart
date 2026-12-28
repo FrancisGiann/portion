@@ -50,7 +50,7 @@ void main() {
     expect(bar.top - eaten.bottom, 6);
     expect(goal.right, bar.right);
     final preview = tester.getRect(find.byType(WidgetPreview));
-    expect(preview.bottom - bar.bottom, lessThanOrEqualTo(20));
+    expect(preview.bottom - bar.bottom, lessThanOrEqualTo(23));
     expect(today.top - preview.top, lessThanOrEqualTo(21));
     await tester.pumpWidget(const SizedBox.shrink());
     tracker.dispose();

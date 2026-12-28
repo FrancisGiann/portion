@@ -100,6 +100,9 @@ class _SearchPageState extends State<SearchPage> {
   final remote = <OnlineProvider, List<Food>>{};
   final pending = <OnlineProvider>{};
   final providerErrors = <OnlineProvider>{};
+  final onlineNext = <OnlineProvider, int>{};
+  final onlineFailed = <OnlineProvider, int>{};
+  final onlineSeen = <OnlineProvider, Set<String>>{};
   bool loading = false, localFailed = false;
   String query = '';
   @override
@@ -128,6 +131,9 @@ class _SearchPageState extends State<SearchPage> {
       remote.clear();
       pending.clear();
       providerErrors.clear();
+      onlineNext.clear();
+      onlineFailed.clear();
+      onlineSeen.clear();
       loading = false;
       localFailed = false;
     });
@@ -186,6 +192,10 @@ class _SearchPageState extends State<SearchPage> {
       loading = true;
       loadingMore = false;
       providerErrors.clear();
+      remote.clear();
+      onlineNext.clear();
+      onlineFailed.clear();
+      onlineSeen.clear();
     });
     if (q.isEmpty) {
       await _local(q);
@@ -198,35 +208,92 @@ class _SearchPageState extends State<SearchPage> {
       setState(() => loading = false);
       return;
     }
+    await requestOnline(q, token, {
+      for (final provider in OnlineProvider.values) provider: 1,
+    }, first: true);
+  }
+
+  Future<void> requestOnline(
+    String q,
+    int token,
+    Map<OnlineProvider, int> pages, {
+    bool first = false,
+  }) async {
+    if (pages.isEmpty || !mounted || token != generation) return;
     setState(() {
-      pending.addAll(OnlineProvider.values);
+      pending.addAll(pages.keys);
+      providerErrors.removeAll(pages.keys);
+      for (final provider in pages.keys) {
+        onlineFailed.remove(provider);
+      }
+      loading = true;
     });
+    final unfinished = pages.keys.toSet();
     try {
-      await for (final result in online.search(q)) {
+      final results = first ? online.search(q) : online.searchPages(q, pages);
+      await for (final result in results) {
         if (!mounted || token != generation) return;
+        if (!unfinished.contains(result.provider) ||
+            pages[result.provider] != result.page) {
+          continue;
+        }
+        unfinished.remove(result.provider);
         setState(() {
-          pending.remove(result.provider);
+          final provider = result.provider;
+          pending.remove(provider);
+          onlineNext.remove(provider);
           if (result.failed) {
-            providerErrors.add(result.provider);
+            providerErrors.add(provider);
+            onlineFailed[provider] = result.page;
           } else {
-            remote[result.provider] = result.foods!;
-            providerErrors.remove(result.provider);
+            providerErrors.remove(provider);
+            onlineFailed.remove(provider);
+            final foods = result.foods!;
+            final existing = remote.putIfAbsent(provider, () => []);
+            final ids = existing.map((food) => food.id).toSet();
+            existing.addAll(foods.where((food) => ids.add(food.id)));
+            final seen = onlineSeen.putIfAbsent(provider, () => {});
+            final raw = result.rawIds.isEmpty
+                ? foods.map((food) => food.id).toSet()
+                : result.rawIds;
+            final progressed = raw.any((id) => !seen.contains(id));
+            seen.addAll(raw);
+            if (result.hasMore && progressed) {
+              onlineNext[provider] = result.page + 1;
+            }
           }
           loading = pending.isNotEmpty;
         });
       }
     } catch (_) {
-      if (mounted && token == generation) {
-        setState(() => providerErrors.addAll(pending));
-      }
+      // A stream failure leaves its unfinished pages available for retry.
     } finally {
       if (mounted && token == generation) {
         setState(() {
-          pending.clear();
-          loading = false;
+          for (final provider in unfinished) {
+            pending.remove(provider);
+            providerErrors.add(provider);
+            onlineNext.remove(provider);
+            onlineFailed[provider] = pages[provider]!;
+          }
+          loading = pending.isNotEmpty;
         });
       }
     }
+  }
+
+  void loadMoreOnline() {
+    final pages = Map<OnlineProvider, int>.fromEntries(
+      onlineNext.entries.where((entry) => !pending.contains(entry.key)),
+    );
+    requestOnline(query, generation, pages);
+  }
+
+  void retryOnline() {
+    final pages = Map<OnlineProvider, int>.fromEntries(
+      onlineFailed.entries.where((entry) => !pending.contains(entry.key)),
+    );
+    requestOnline(query, generation, pages);
   }
 
   Future<String?> enterBarcode({String? message}) => showDialog<String>(
@@ -434,6 +501,16 @@ class _SearchPageState extends State<SearchPage> {
         Eyebrow('Online results', p.dim),
         for (final f in onlineFoods) FoodTile(f, onTap: () => select(f)),
       ],
+      if (onlineNext.keys.any((provider) => !pending.contains(provider)))
+        TextButton(
+          onPressed: loadMoreOnline,
+          child: const Text('Load more online results'),
+        ),
+      if (onlineFailed.keys.any((provider) => !pending.contains(provider)))
+        TextButton(
+          onPressed: retryOnline,
+          child: const Text('Retry online results'),
+        ),
       if (!widget.picker)
         TextButton.icon(
           onPressed: () async {

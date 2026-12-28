@@ -15,7 +15,7 @@
     <ImageView android:id="@+id/compact_ring" android:layout_width="match_parent" android:layout_height="match_parent"
         android:scaleType="fitCenter" android:visibility="gone" android:contentDescription="Calorie progress" />
     <LinearLayout android:id="@+id/full_bar" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:orientation="vertical" android:visibility="gone">
+        android:orientation="vertical" android:paddingBottom="3dp" android:visibility="gone">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:id="@+id/full_today" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                 android:text="@string/widget_today" android:textSize="16sp" android:textStyle="bold" android:includeFontPadding="false" />
@@ -27,11 +27,11 @@
                     android:layout_marginStart="4dp" android:textSize="15sp" android:fontFamily="sans-serif-medium" />
             </LinearLayout>
         </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2" />
         <TextView android:id="@+id/full_left" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp" android:textSize="44sp" android:textStyle="bold"
             android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.8" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="4dp">
             <TextView android:id="@+id/full_eaten" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="12sp" android:includeFontPadding="false" />
             <TextView android:id="@+id/full_goal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:includeFontPadding="false" />

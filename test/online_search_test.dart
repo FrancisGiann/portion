@@ -21,15 +21,17 @@ class _Providers extends OnlineFoods {
   int offCalls = 0;
 
   @override
-  Future<List<Food>> usda(String query) {
-    usdaCalls++;
-    return usdaResult.future;
-  }
-
-  @override
-  Future<List<Food>> openFoodFacts(String query) {
+  Future<OnlinePage> fetchPage(
+    OnlineProvider provider,
+    String query,
+    int page,
+  ) async {
+    if (provider == OnlineProvider.usda) {
+      usdaCalls++;
+      return OnlinePage(await usdaResult.future);
+    }
     offCalls++;
-    return offResult.future;
+    return OnlinePage(await offResult.future);
   }
 }
 
@@ -110,6 +112,98 @@ void main() {
         await cache.search('same', (_) => throw StateError('unexpected')),
         isEmpty,
       );
+    },
+  );
+
+  test('pagination uses raw counts and provider metadata', () {
+    expect(
+      hasNextOnlinePage(
+        OnlineProvider.usda,
+        {'currentPage': 1, 'totalPages': 3},
+        1,
+        15,
+      ),
+      isTrue,
+    );
+    expect(
+      hasNextOnlinePage(
+        OnlineProvider.usda,
+        {'currentPage': 3, 'totalPages': 3},
+        3,
+        2,
+      ),
+      isFalse,
+    );
+    expect(
+      hasNextOnlinePage(
+        OnlineProvider.openFoodFacts,
+        {'page': 1, 'count': 16},
+        1,
+        15,
+      ),
+      isTrue,
+    );
+    expect(
+      hasNextOnlinePage(
+        OnlineProvider.openFoodFacts,
+        {'page': 2, 'count': 16},
+        2,
+        1,
+      ),
+      isFalse,
+    );
+    expect(
+      hasNextOnlinePage(
+        OnlineProvider.openFoodFacts,
+        {'page': 1, 'count': 100},
+        2,
+        15,
+      ),
+      isFalse,
+    );
+    expect(
+      hasNextOnlinePage(OnlineProvider.usda, {'totalPages': 10}, 2, 0),
+      isFalse,
+    );
+    expect(hasNextOnlinePage(OnlineProvider.usda, {}, 1, 15), isTrue);
+    expect(hasNextOnlinePage(OnlineProvider.usda, {}, 1, 14), isFalse);
+  });
+
+  test(
+    'page cache isolates providers and pages and retries failures',
+    () async {
+      final cache = FoodSearchCache(capacity: 3);
+      final calls = <(OnlineProvider, int)>[];
+      Future<OnlinePage> fetch(OnlineProvider provider, int page) async {
+        calls.add((provider, page));
+        if (provider == OnlineProvider.usda && page == 2 && calls.length == 2) {
+          throw StateError('unavailable');
+        }
+        return OnlinePage([food], rawIds: {'raw'}, hasMore: true);
+      }
+
+      Future<OnlinePage> search(
+        OnlineProvider provider,
+        String query,
+        int page,
+      ) =>
+          cache.searchPage(provider, query, page, (_, n) => fetch(provider, n));
+      await search(OnlineProvider.usda, ' Apple ', 1);
+      await expectLater(
+        search(OnlineProvider.usda, 'apple', 2),
+        throwsStateError,
+      );
+      final result = await search(OnlineProvider.usda, 'apple', 2);
+      expect(result.rawIds, {'raw'});
+      expect(result.hasMore, isTrue);
+      await search(OnlineProvider.openFoodFacts, 'apple', 1);
+      await search(OnlineProvider.usda, 'APPLE', 1);
+      expect(calls, [
+        (OnlineProvider.usda, 1),
+        (OnlineProvider.usda, 2),
+        (OnlineProvider.usda, 2),
+        (OnlineProvider.openFoodFacts, 1),
+      ]);
     },
   );
 

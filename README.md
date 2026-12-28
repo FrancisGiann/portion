@@ -2,6 +2,12 @@
 
 Portion is an Android-only, offline-first Flutter calorie tracker with Filipino food estimates, personal servings, reusable meal combos, and read-only home screen widgets.
 
+## Download and screenshots
+
+Get the installable debug APK from the [latest GitHub release](https://github.com/FrancisGiann/portion/releases/latest).
+
+<img src="docs/screenshots/dashboard.png" width="230" alt="Portion dashboard"> <img src="docs/screenshots/portion-picker.png" width="230" alt="Rice portion picker"> <img src="docs/screenshots/widget-studio.png" width="230" alt="Widget Studio with the Baby Blue widget preview">
+
 ## Run
 
 Install Flutter and the Android SDK with API 36 and a compatible JDK. Android 7.0 (API 24) is the minimum supported version.

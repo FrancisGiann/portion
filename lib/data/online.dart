@@ -10,20 +10,41 @@ import 'models.dart';
 
 enum OnlineProvider { usda, openFoodFacts }
 
+const onlinePageSize = 15;
+
+class OnlinePage {
+  final List<Food> foods;
+  final Set<String> rawIds;
+  final bool hasMore;
+
+  OnlinePage(this.foods, {Set<String>? rawIds, this.hasMore = false})
+    : rawIds = rawIds ?? foods.map((food) => food.id).toSet();
+}
+
 class OnlineSearchResult {
   final OnlineProvider provider;
   final List<Food>? foods;
-  const OnlineSearchResult(this.provider, this.foods);
+  final int page;
+  final bool hasMore;
+  final Set<String> rawIds;
+  const OnlineSearchResult(
+    this.provider,
+    this.foods, {
+    this.page = 1,
+    this.hasMore = false,
+    this.rawIds = const {},
+  });
   bool get failed => foods == null;
 }
 
-// Successful results and in-flight requests are shared across search screens.
+// Successful pages and in-flight requests are shared across search screens.
 class FoodSearchCache {
   final Duration ttl;
   final int capacity;
   final DateTime Function() clock;
-  final _entries = LinkedHashMap<String, (DateTime, List<Food>)>();
-  final _pending = <String, Future<List<Food>>>{};
+  final _entries =
+      LinkedHashMap<(OnlineProvider?, String, int), (DateTime, OnlinePage)>();
+  final _pending = <(OnlineProvider?, String, int), Future<OnlinePage>>{};
   int _generation = 0;
 
   FoodSearchCache({
@@ -39,9 +60,22 @@ class FoodSearchCache {
   Future<List<Food>> search(
     String query,
     Future<List<Food>> Function(String) fetch,
+  ) async => (await searchPage(
+    null,
+    query,
+    1,
+    (q, _) async => OnlinePage(await fetch(q)),
+  )).foods;
+
+  Future<OnlinePage> searchPage(
+    OnlineProvider? provider,
+    String query,
+    int page,
+    Future<OnlinePage> Function(String, int) fetch,
   ) {
+    if (page < 1) throw ArgumentError.value(page, 'page');
     final trimmed = query.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final key = trimmed.toLowerCase();
+    final key = (provider, trimmed.toLowerCase(), page);
     final entry = _entries.remove(key);
     final now = clock();
     if (entry != null &&
@@ -53,19 +87,22 @@ class FoodSearchCache {
     final pending = _pending[key];
     if (pending != null) return pending;
     final generation = _generation;
-    late final Future<List<Food>> request;
+    late final Future<OnlinePage> request;
     request = () async {
       try {
-        final foods = List<Food>.unmodifiable(
-          await Future.sync(() => fetch(trimmed)),
+        final page = await Future.sync(() => fetch(trimmed, key.$3));
+        final frozen = OnlinePage(
+          List<Food>.unmodifiable(page.foods),
+          rawIds: Set<String>.unmodifiable(page.rawIds),
+          hasMore: page.hasMore,
         );
         if (generation == _generation) {
-          _entries[key] = (clock(), foods);
+          _entries[key] = (clock(), frozen);
           while (_entries.length > capacity) {
             _entries.remove(_entries.keys.first);
           }
         }
-        return foods;
+        return frozen;
       } finally {
         if (identical(_pending[key], request)) _pending.remove(key);
       }
@@ -80,6 +117,48 @@ class FoodSearchCache {
     _pending.clear();
   }
 }
+
+// Pagination is based on the provider's raw records, before nutrition filtering.
+bool hasNextOnlinePage(
+  OnlineProvider provider,
+  Map data,
+  int page,
+  int rawCount,
+) {
+  if (rawCount == 0) return false;
+  int? integer(Object? value) {
+    final n = num.tryParse(value?.toString() ?? '');
+    return n != null &&
+            n.isFinite &&
+            n >= 0 &&
+            n <= 2147483647 &&
+            n == n.truncate()
+        ? n.toInt()
+        : null;
+  }
+
+  final returnedPage = integer(
+    data[provider == OnlineProvider.usda ? 'currentPage' : 'page'],
+  );
+  if (returnedPage != null && returnedPage != page) return false;
+  if (provider == OnlineProvider.usda) {
+    final pages = integer(data['totalPages']);
+    if (pages != null) return page < pages;
+  }
+  final total = integer(
+    data[provider == OnlineProvider.usda ? 'totalHits' : 'count'],
+  );
+  if (total != null) return page * onlinePageSize < total;
+  return rawCount >= onlinePageSize;
+}
+
+Set<String> _rawIds(List raw, String idKey) => {
+  for (final item in raw)
+    if (item is Map && item[idKey] != null)
+      item[idKey].toString()
+    else
+      jsonEncode(item),
+};
 
 class OnlineFoods {
   static final List<DateTime> _offRequests = [];
@@ -170,7 +249,7 @@ class OnlineFoods {
     }
   }
 
-  Future<List<Food>> usda(String query) async {
+  Future<OnlinePage> _usda(String query, int page) async {
     final apiKey = await key();
     if (apiKey == 'DEMO_KEY') {
       final now = DateTime.now();
@@ -188,7 +267,8 @@ class OnlineFoods {
     final data = await _get(
       Uri.https('api.nal.usda.gov', '/fdc/v1/foods/search', {
         'query': query,
-        'pageSize': '15',
+        'pageSize': '$onlinePageSize',
+        'pageNumber': '$page',
         'api_key': apiKey,
       }),
     );
@@ -202,7 +282,10 @@ class OnlineFoods {
           name = item['description']?.toString();
       if (id == null || name == null || name.trim().isEmpty) continue;
       final nutrients = <int, double>{};
-      for (final n in (item['foodNutrients'] as List? ?? [])) {
+      for (final n
+          in (item['foodNutrients'] is List
+              ? item['foodNutrients'] as List
+              : const [])) {
         if (n is! Map) continue;
         final nid = number(
           n['nutrientId'] ??
@@ -231,10 +314,15 @@ class OnlineFoods {
       );
       if (f.valid) result.add(f);
     }
-    return result;
+    final raw = data['foods'] as List;
+    return OnlinePage(
+      result,
+      rawIds: _rawIds(raw, 'fdcId'),
+      hasMore: hasNextOnlinePage(OnlineProvider.usda, data, page, raw.length),
+    );
   }
 
-  Future<List<Food>> openFoodFacts(String query) async {
+  Future<OnlinePage> _openFoodFacts(String query, int page) async {
     final now = DateTime.now();
     _offRequests.removeWhere(
       (d) => now.difference(d).abs() >= const Duration(minutes: 1),
@@ -249,7 +337,8 @@ class OnlineFoods {
         'search_simple': '1',
         'action': 'process',
         'json': '1',
-        'page_size': '15',
+        'page_size': '$onlinePageSize',
+        'page': '$page',
         'fields': 'code,product_name,brands,nutriments',
       }),
     );
@@ -290,27 +379,65 @@ class OnlineFoods {
       );
       if (f.valid) result.add(f);
     }
-    return result;
+    final raw = data['products'] as List;
+    return OnlinePage(
+      result,
+      rawIds: _rawIds(raw, 'code'),
+      hasMore: hasNextOnlinePage(
+        OnlineProvider.openFoodFacts,
+        data,
+        page,
+        raw.length,
+      ),
+    );
   }
 
-  Stream<OnlineSearchResult> search(String query) {
+  Future<OnlinePage> fetchPage(
+    OnlineProvider provider,
+    String query,
+    int page,
+  ) {
+    if (page < 1) throw ArgumentError.value(page, 'page');
+    return switch (provider) {
+      OnlineProvider.usda => _usda(query, page),
+      OnlineProvider.openFoodFacts => _openFoodFacts(query, page),
+    };
+  }
+
+  Stream<OnlineSearchResult> search(String query) => searchPages(query, {
+    for (final provider in OnlineProvider.values) provider: 1,
+  });
+
+  Stream<OnlineSearchResult> searchPages(
+    String query,
+    Map<OnlineProvider, int> pages,
+  ) {
     final controller = StreamController<OnlineSearchResult>();
-    Future<void> run(
-      OnlineProvider provider,
-      FoodSearchCache cache,
-      Future<List<Food>> Function(String) fetch,
-    ) async {
+    Future<void> run(OnlineProvider provider, int page) async {
+      final cache = provider == OnlineProvider.usda ? _usdaCache : _offCache;
       try {
-        final foods = await cache.search(query, fetch);
-        controller.add(OnlineSearchResult(provider, foods));
+        final result = await cache.searchPage(
+          provider,
+          query,
+          page,
+          (q, n) => fetchPage(provider, q, n),
+        );
+        controller.add(
+          OnlineSearchResult(
+            provider,
+            result.foods,
+            page: page,
+            hasMore: result.hasMore,
+            rawIds: result.rawIds,
+          ),
+        );
       } catch (_) {
-        controller.add(OnlineSearchResult(provider, null));
+        controller.add(OnlineSearchResult(provider, null, page: page));
       }
     }
 
     Future.wait([
-      run(OnlineProvider.usda, _usdaCache, usda),
-      run(OnlineProvider.openFoodFacts, _offCache, openFoodFacts),
+      for (final entry in pages.entries) run(entry.key, entry.value),
     ]).then((_) => controller.close());
     return controller.stream;
   }

@@ -266,7 +266,9 @@ class WidgetPreview extends StatelessWidget {
                   ],
                 )
               : Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: constraints.hasBoundedHeight
+                      ? MainAxisAlignment.start
+                      : MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
@@ -276,6 +278,7 @@ class WidgetPreview extends StatelessWidget {
                         if (layout == 'Progress & Streak') streak,
                       ],
                     ),
+                    if (constraints.hasBoundedHeight) const Spacer(flex: 3),
                     headline(
                       ((constraints.maxHeight < 110
                                   ? 24.0
@@ -288,7 +291,11 @@ class WidgetPreview extends StatelessWidget {
                               (remaining.length - 5).clamp(0, 20) * 3)
                           .clamp(16.0, 44.0),
                     ),
-                    footer,
+                    if (constraints.hasBoundedHeight) const Spacer(flex: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: footer,
+                    ),
                   ],
                 ),
         );
@@ -432,7 +439,15 @@ class _WidgetStudioState extends State<WidgetStudio> {
           const SizedBox(height: 20),
           Eyebrow('Live preview', p.dim),
           const SizedBox(height: 12),
-          WidgetPreview(widget.t, layout: layout, style: style, follow: follow),
+          SizedBox(
+            height: 174,
+            child: WidgetPreview(
+              widget.t,
+              layout: layout,
+              style: style,
+              follow: follow,
+            ),
+          ),
           const SizedBox(height: 12),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

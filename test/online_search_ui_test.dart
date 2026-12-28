@@ -36,6 +36,19 @@ class _Store extends TrackerStore {
 
 class _Online extends OnlineFoods {
   final requests = <String, StreamController<OnlineSearchResult>>{};
+  final pageRequests = <Map<OnlineProvider, int>>[];
+  final pageStreams = <StreamController<OnlineSearchResult>>[];
+
+  @override
+  Stream<OnlineSearchResult> searchPages(
+    String query,
+    Map<OnlineProvider, int> pages,
+  ) {
+    pageRequests.add(Map.of(pages));
+    final controller = StreamController<OnlineSearchResult>();
+    pageStreams.add(controller);
+    return controller.stream;
+  }
 
   @override
   Stream<OnlineSearchResult> search(String query) {
@@ -114,4 +127,97 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     tracker.dispose();
   });
+  testWidgets(
+    'online pages advance independently, dedupe, retry and stop repeats',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final tracker = Tracker(_Store(), await SharedPreferences.getInstance());
+      final online = _Online();
+      await tester.pumpWidget(
+        MaterialApp(home: SearchPage(tracker, online: online)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'paging');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await tester.pump();
+      final first = online.requests['paging']!;
+      first.add(
+        OnlineSearchResult(
+          OnlineProvider.openFoodFacts,
+          [example('off:1', 'First')],
+          hasMore: true,
+          rawIds: {'1'},
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Load more online results'));
+      await tester.pump();
+      expect(online.pageRequests.single, {OnlineProvider.openFoodFacts: 2});
+      online.pageStreams.last.add(
+        OnlineSearchResult(
+          OnlineProvider.openFoodFacts,
+          [example('off:1', 'Duplicate'), example('off:2', 'Second')],
+          page: 2,
+          hasMore: true,
+          rawIds: {'1', '2'},
+        ),
+      );
+      await tester.pump();
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.text('Duplicate'), findsNothing);
+      first.add(
+        OnlineSearchResult(
+          OnlineProvider.usda,
+          [example('usda:1', 'USDA first')],
+          hasMore: true,
+          rawIds: {'1'},
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Load more online results'));
+      await tester.pump();
+      expect(online.pageRequests.last, {
+        OnlineProvider.openFoodFacts: 3,
+        OnlineProvider.usda: 2,
+      });
+      online.pageStreams.last.add(
+        const OnlineSearchResult(OnlineProvider.usda, null, page: 2),
+      );
+      online.pageStreams.last.add(
+        OnlineSearchResult(
+          OnlineProvider.openFoodFacts,
+          [example('off:2', 'Second')],
+          page: 3,
+          hasMore: true,
+          rawIds: {'2'},
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Load more online results'), findsNothing);
+      await tester.tap(find.text('Retry online results'));
+      await tester.pump();
+      expect(online.pageRequests.last, {OnlineProvider.usda: 2});
+      online.pageStreams.last.add(
+        OnlineSearchResult(OnlineProvider.usda, [
+          example('usda:2', 'USDA second'),
+        ], page: 2),
+      );
+      await tester.pump();
+      expect(find.text('USDA second'), findsOneWidget);
+      expect(find.text('Retry online results'), findsNothing);
+      unawaited(first.close());
+      for (final stream in online.pageStreams) {
+        unawaited(stream.close());
+      }
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox.shrink());
+      tracker.dispose();
+    },
+  );
 }
