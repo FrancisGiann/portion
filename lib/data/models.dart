@@ -138,6 +138,9 @@ String portionLabel(double quantity, String unit) {
     'servings' => 'serving',
     'cups' => 'cup',
     'slices' => 'slice',
+    'bottles' => 'bottle',
+    'cans' => 'can',
+    'packages' => 'package',
     _ => unit,
   };
   final plural =
@@ -149,6 +152,8 @@ String portionLabel(double quantity, String unit) {
         'slice',
         'bowl',
         'package',
+        'bottle',
+        'can',
       }.contains(singular.toLowerCase());
   return '${formatQuantity(quantity)} ${plural ? '${singular}s' : singular}';
 }
@@ -258,6 +263,9 @@ class Food {
         'servings' => 'serving',
         'cups' => 'cup',
         'slices' => 'slice',
+        'bottles' => 'bottle',
+        'cans' => 'can',
+        'packages' => 'package',
         _ => u.unit.toLowerCase(),
       };
       if (!seen.add(key)) continue;

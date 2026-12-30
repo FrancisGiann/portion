@@ -1,7 +1,7 @@
 name: calorie_tracker
 description: Offline-first Filipino calorie tracking for Android.
 publish_to: none
-version: 1.0.2+3
+version: 1.0.3+4
 environment:
   sdk: ^3.13.2
 dependencies:
@@ -17,4 +17,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/food_catalog_v3.sqlite
-    - assets/off_ph_20261229_v1.sqlite
+    - assets/off_ph_20261229_v2.sqlite

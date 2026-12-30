@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'off_food.dart' show parseBarcodeFood;
 import 'models.dart';
+import 'retail_code.dart';
 
 enum OnlineProvider { usda, openFoodFacts }
 
@@ -212,7 +213,7 @@ class OnlineFoods {
     Future<Map<String, dynamic>?> request() async {
       final req = await client.getUrl(
         Uri.https('world.openfoodfacts.org', '/api/v2/product/$code.json', {
-          'fields': 'code,product_name,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit',
+          'fields': 'code,product_name,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,packaging_tags',
         }),
       );
       req.headers.set(
@@ -350,7 +351,7 @@ class OnlineFoods {
         'json': '1',
         'page_size': '$onlinePageSize',
         'page': '$page',
-        'fields': 'code,product_name,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit',
+        'fields': 'code,product_name,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,packaging_tags',
       }),
     );
     if (data is! Map || data['products'] is! List) {
@@ -367,6 +368,9 @@ class OnlineFoods {
         result.add(measured);
         continue;
       }
+      // A valid barcode with conflicting measures must not fall back to an
+      // assumed gram basis.
+      if (canonicalRetailCode(id) != null) continue;
       final n = item['nutriments'] as Map;
       final kcal100 = number(n['energy-kcal_100g']);
       final kcalServing = number(n['energy-kcal_serving']);

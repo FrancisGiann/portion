@@ -727,14 +727,16 @@ class _PortionSheetState extends State<PortionSheet> {
           u.unit != food.basisUnit || u.unit == 'piece' || u.unit == 'serving',
     );
     final choices = named.isEmpty ? measures : named.toList();
-    int priority(PortionUnit u) => switch (u.unit) {
-      'piece' => 0,
-      'serving' => 1,
-      'package' => 3,
-      _ => 2,
+    int priority(PortionUnit u) => switch (u.unit.toLowerCase()) {
+      'bottle' || 'can' => 0,
+      'package' when food.basisUnit == 'mL' => 1,
+      'piece' => 2,
+      'serving' => 3,
+      'package' => 5,
+      _ => 4,
     };
     return [
-      for (var rank = 0; rank <= 3; rank++)
+      for (var rank = 0; rank <= 5; rank++)
         ...choices.where((u) => priority(u) == rank),
     ];
   }
@@ -821,7 +823,11 @@ class _PortionSheetState extends State<PortionSheet> {
                 children: [
                   for (var i = 0; i < quickUnits.length; i++)
                     ChoiceChip(
-                      label: Text(quickUnits[i].unit),
+                      label: Text(
+                        f.basisUnit == 'mL' && quickUnits[i].unit != 'mL'
+                            ? '${quickUnits[i].unit} · ${formatQuantity(quickUnits[i].basisQuantity)} mL'
+                            : quickUnits[i].unit,
+                      ),
                       selected: unitIndex == i,
                       onSelected: busy
                           ? null
@@ -853,8 +859,10 @@ class _PortionSheetState extends State<PortionSheet> {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          subtitle: unit.unit != 'g' && f.basisUnit == 'g'
-                              ? Text('~${selection.basisQuantity.round()} g')
+                          subtitle: unit.unit != f.basisUnit
+                              ? Text(
+                                  '${formatQuantity(selection.basisQuantity)} ${f.basisUnit}',
+                                )
                               : null,
                           trailing: Text(
                             '~${kcalText(selection.nutrition.kcal)} kcal',

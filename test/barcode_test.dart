@@ -163,9 +163,45 @@ void main() {
     final conflict = parseBarcodeFood({
       ...liquid,
       'serving_quantity_unit': 'g',
-    }, '5449000000996')!;
-    expect(conflict.basisUnit, 'g');
-    expect(conflict.units.any((u) => u.unit == 'package'), isFalse);
+    }, '5449000000996');
+    expect(conflict, isNull);
+  });
+
+  test('explicit liquid containers and servings use measured volume', () {
+    final liquid = {
+      'code': ean,
+      'product_name': 'Test drink',
+      'nutrition_data_per': '100g',
+      'quantity': '330 ml',
+      'serving_size': '250 ml',
+      'packaging_tags': ['en:aluminium-cans'],
+      'nutriments': {'energy-kcal_100g': 44},
+    };
+    final food = parseBarcodeFood(liquid, ean)!;
+    expect(food.basisUnit, 'mL');
+    final can = food.units.singleWhere((u) => u.unit == 'can');
+    expect(food.forBasis(can.basisQuantity).kcal, closeTo(145.2, .001));
+    final serving = food.units.singleWhere((u) => u.unit == 'serving');
+    expect(food.forBasis(serving.basisQuantity).kcal, 110);
+    final bottle = parseBarcodeFood({
+      ...liquid,
+      'quantity': '500 ml',
+      'serving_size': '1 bottle (500 ml)',
+      'packaging_tags': [],
+    }, ean)!;
+    expect(
+      bottle.units.singleWhere((u) => u.unit == 'bottle').basisQuantity,
+      500,
+    );
+    final unknown = parseBarcodeFood({...liquid, 'packaging_tags': []}, ean)!;
+    expect(
+      unknown.units.any((u) => u.unit == 'can' || u.unit == 'bottle'),
+      isFalse,
+    );
+    expect(
+      unknown.units.singleWhere((u) => u.unit == 'package').basisQuantity,
+      330,
+    );
   });
 
   test('serving-only data uses serving macros and verified package ratio', () {
@@ -205,8 +241,8 @@ void main() {
     final piece = food.units.singleWhere((u) => u.unit == 'piece');
     expect(piece.basisQuantity, 10);
     expect(food.forBasis(piece.basisQuantity * 2).kcal, closeTo(26, .001));
-    final conflict = parseBarcodeFood({...data, 'serving_quantity': 50}, ean)!;
-    expect(conflict.units.any((u) => u.unit == 'piece'), isFalse);
+    final conflict = parseBarcodeFood({...data, 'serving_quantity': 50}, ean);
+    expect(conflict, isNull);
   });
 
   test(

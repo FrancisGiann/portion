@@ -95,6 +95,56 @@ class CatalogDatabase extends Fake implements Database {
 }
 
 void main() {
+  test('validated volume catalog supersedes stale OFF cache but preserves user labels', () async {
+    Map<String, Object?> drink(
+      String source,
+      String basis,
+      List<PortionUnit> units,
+    ) {
+      final f = Food(
+        id: 'off:1',
+        name: 'Drink',
+        source: source,
+        sourceId: '1',
+        barcode: '1',
+        basisUnit: basis,
+        basisQuantity: 100,
+        nutrition: const Nutrition(44, null, null, null),
+        units: units,
+      );
+      return {
+        'id': f.id,
+        'rank': 3,
+        'sortKey': 'drink',
+        'barcode': '1',
+        'data': jsonEncode(f.toJson()),
+      };
+    }
+
+    final old = drink('Open Food Facts', 'g', []);
+    final bundled = drink('Open Food Facts · ODbL', 'mL', [
+      const PortionUnit('can', 1, 330),
+    ]);
+    final store = TrackerStore(
+      CatalogDatabase([old]),
+      offDb: CatalogDatabase([bundled]),
+    );
+    expect((await store.food('off:1'))!.basisUnit, 'mL');
+    expect((await store.foodByBarcode('1'))!.units.single.unit, 'can');
+    final page = await store.searchPage('drink');
+    expect(page.foods.single.forBasis(330).kcal, closeTo(145.2, .001));
+    final override = drink('User-entered label', 'g', []);
+    final custom = TrackerStore(
+      CatalogDatabase([override]),
+      offDb: CatalogDatabase([bundled]),
+    );
+    expect((await custom.food('off:1'))!.source, 'User-entered label');
+    expect(
+      (await custom.searchPage('drink')).foods.single.source,
+      'User-entered label',
+    );
+  });
+
   test(
     'cached catalog IDs take precedence across pages and barcode lookup',
     () async {

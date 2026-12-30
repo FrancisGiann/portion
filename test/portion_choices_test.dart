@@ -98,6 +98,42 @@ void main() {
     },
   );
 
+  testWidgets('drink defaults to a measured can and supports serving', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final tracker = _Tracker(
+      TrackerStore(_Database()),
+      await SharedPreferences.getInstance(),
+    );
+    const drink = Food(
+      id: 'off:1',
+      name: 'Drink',
+      source: 'Open Food Facts',
+      sourceId: '1',
+      basisUnit: 'mL',
+      basisQuantity: 100,
+      nutrition: Nutrition(44, null, null, null),
+      units: [PortionUnit('serving', 1, 250), PortionUnit('can', 1, 330)],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: PortionSheet(tracker, drink, picker: true)),
+      ),
+    );
+    expect(find.text('can · 330 mL'), findsOneWidget);
+    expect(find.text('1 can'), findsOneWidget);
+    expect(find.text('~145 kcal'), findsOneWidget);
+    expect(find.text('330 mL'), findsOneWidget);
+    await tester.tap(find.text('serving · 250 mL'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 serving'), findsOneWidget);
+    expect(find.text('~110 kcal'), findsOneWidget);
+    expect(find.text('More options'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    tracker.dispose();
+  });
+
   testWidgets('offline piece and serving choices log matching calories', (
     tester,
   ) async {

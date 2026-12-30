@@ -102,10 +102,10 @@ class TrackerStore {
 
   static Future<Database> _openOffCatalog() async {
     final directory = await getDatabasesPath();
-    final path = '$directory/off_ph_20261229_v1.sqlite';
+    final path = '$directory/off_ph_20261229_v2.sqlite';
     final file = File(path);
     Future<void> copyAsset() async {
-      final data = await rootBundle.load('assets/off_ph_20261229_v1.sqlite');
+      final data = await rootBundle.load('assets/off_ph_20261229_v2.sqlite');
       final staging = File('$path.tmp');
       try {
         await staging.writeAsBytes(
@@ -256,6 +256,51 @@ class TrackerStore {
     await db.transaction((tx) => _putFood(tx, food));
   }
 
+  // An older online lookup may have treated a liquid's 100 mL values as
+  // 100 g. Prefer the bundled, explicitly measured record for that ID.
+  static bool _preferCatalog(
+    Map<String, Object?> cached,
+    Map<String, Object?> bundled,
+  ) {
+    final oldFood = Food.fromJson(
+      jsonDecode(cached['data'] as String) as Map<String, dynamic>,
+    );
+    final newFood = Food.fromJson(
+      jsonDecode(bundled['data'] as String) as Map<String, dynamic>,
+    );
+    if (!oldFood.source.startsWith('Open Food Facts') || !newFood.valid) {
+      return false;
+    }
+    final oldContainers = oldFood.units.map((u) => u.unit).toSet();
+    return newFood.basisUnit == 'mL' &&
+        (oldFood.basisUnit != 'mL' ||
+            newFood.units.any(
+              (u) =>
+                  (u.unit == 'can' ||
+                      u.unit == 'bottle' ||
+                      u.unit == 'package' ||
+                      u.unit == 'serving') &&
+                  !oldContainers.contains(u.unit),
+            ));
+  }
+
+  Future<Map<String, Object?>> _refreshCatalogData(
+    Map<String, Object?> cached,
+  ) async {
+    if (offDb == null || !(cached['id'] as String).startsWith('off:')) {
+      return cached;
+    }
+    final rows = await offDb!.query(
+      'foods',
+      where: 'id = ?',
+      whereArgs: [cached['id']],
+      limit: 1,
+    );
+    return rows.isNotEmpty && _preferCatalog(cached, rows.first)
+        ? {...cached, 'data': rows.first['data']}
+        : cached;
+  }
+
   Future<FoodPage> searchPage(
     String query, {
     FoodCursor? after,
@@ -299,6 +344,26 @@ class TrackerStore {
     final rows = await db.rawQuery(sql, args);
     final merged = [...rows];
     if (offDb != null) {
+      final ids = rows
+          .map((r) => r['id'] as String)
+          .where((id) => id.startsWith('off:'))
+          .toList();
+      if (ids.isNotEmpty) {
+        final bundled = await offDb!.query(
+          'foods',
+          where: 'id IN (${List.filled(ids.length, '?').join(',')})',
+          whereArgs: ids,
+        );
+        final byId = {for (final row in bundled) row['id']: row};
+        for (var i = 0; i < merged.length; i++) {
+          final b = byId[merged[i]['id']];
+          if (b != null && _preferCatalog(merged[i], b)) {
+            merged[i] = {...merged[i], 'data': b['data']};
+          }
+        }
+      }
+    }
+    if (offDb != null) {
       // Cached online records take precedence over the bundled copy, even
       // when their names or ranks differ. Keep fetching past duplicates.
       var offset = 0;
@@ -311,13 +376,27 @@ class TrackerStore {
         final placeholders = List.filled(ids.length, '?').join(',');
         final cached = await db.query(
           'foods',
-          columns: ['id'],
+          columns: ['id', 'data'],
           where: 'id IN ($placeholders)',
           whereArgs: ids,
         );
-        final cachedIds = cached.map((r) => r['id']).toSet();
+        final cachedById = {for (final row in cached) row['id']: row};
         for (final row in candidates) {
-          if (!cachedIds.contains(row['id'])) {
+          final cachedRow = cachedById[row['id']];
+          // A changed catalog name can match a query that the cached name
+          // no longer matches. Include that catalog row when it is preferred.
+          final cacheMatches =
+              cachedRow != null &&
+              tokens.every((token) {
+                final f = Food.fromJson(
+                  jsonDecode(cachedRow['data'] as String)
+                      as Map<String, dynamic>,
+                );
+                return foodSearchTokens('${f.name} ${f.aliases} ${f.brand}')
+                    .any((word) => word.startsWith(token));
+              });
+          if (cachedRow == null ||
+              (!cacheMatches && _preferCatalog(cachedRow, row))) {
             merged.add(row);
             added++;
           }
@@ -368,6 +447,7 @@ class TrackerStore {
       orderBy: 'rank, id',
       limit: 1,
     );
+    if (rows.isNotEmpty) rows = [await _refreshCatalogData(rows.first)];
     if (rows.isEmpty && offDb != null) {
       rows = await offDb!.query(
         'foods',
@@ -390,6 +470,7 @@ class TrackerStore {
       whereArgs: [id],
       limit: 1,
     );
+    if (rows.isNotEmpty) rows = [await _refreshCatalogData(rows.first)];
     if (rows.isEmpty && offDb != null && id.startsWith('off:')) {
       rows = await offDb!.query(
         'foods',

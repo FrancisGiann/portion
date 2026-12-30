@@ -11,6 +11,8 @@ import 'retail_code.dart';
     'kg' => (n * 1000, 'g'),
     'g' => (n, 'g'),
     'l' => (n * 1000, 'mL'),
+    'cl' => (n * 10, 'mL'),
+    'dl' => (n * 100, 'mL'),
     'ml' => (n, 'mL'),
     _ => null,
   };
@@ -19,10 +21,12 @@ import 'retail_code.dart';
 (double, String)? _measuredQuantity(Object? value) {
   if (value is! String) return null;
   final match = RegExp(
-    r'^\s*([0-9]+(?:\.[0-9]+)?)\s*(g|kg|ml|l)\s*$',
+    r'^\s*([0-9]+(?:[.,][0-9]+)?)\s*(g|kg|ml|cl|dl|l)\s*$',
     caseSensitive: false,
   ).firstMatch(value);
-  return match == null ? null : _quantity(match.group(1), match.group(2));
+  return match == null
+      ? null
+      : _quantity(match.group(1)!.replaceAll(',', '.'), match.group(2));
 }
 
 // A count is usable only when the label explicitly gives both the count and
@@ -47,6 +51,45 @@ import 'retail_code.dart';
   return (count, unit, measure.$1, measure.$2);
 }
 
+// Packaging tags may include caps and lids. Only an unambiguous can or
+// bottle tag can name the entire measured package.
+String? _container(Object? tags) {
+  final values = tags is List ? tags.map((v) => '$v') : '$tags'.split(',');
+  const cans = {
+    'en:can',
+    'en:cans',
+    'en:metal-cans',
+    'en:aluminium-cans',
+    'en:aluminum-cans',
+    'en:steel-cans',
+  };
+  const bottles = {
+    'en:bottle',
+    'en:bottles',
+    'en:plastic-bottles',
+    'en:glass-bottles',
+    'en:pet-bottles',
+  };
+  final kinds = <String>{};
+  for (final value in values) {
+    final tag = value.trim().toLowerCase();
+    if (cans.contains(tag)) kinds.add('can');
+    if (bottles.contains(tag)) kinds.add('bottle');
+  }
+  return kinds.length == 1 ? kinds.single : null;
+}
+
+(String, (double, String))? _namedServing(Object? value) {
+  if (value is! String) return null;
+  final match = RegExp(
+    r'^\s*1\s+(can|bottle|glass|cup|portion|serving)\s*\(\s*([^()]+)\s*\)\s*$',
+    caseSensitive: false,
+  ).firstMatch(value);
+  if (match == null) return null;
+  final measure = _measuredQuantity(match[2]);
+  return measure == null ? null : (match[1]!.toLowerCase(), measure);
+}
+
 Food? parseBarcodeFood(Map<String, dynamic> product, String requestedCode) {
   final code = canonicalRetailCode(requestedCode);
   final returnedCode = canonicalRetailCode('${product['code'] ?? ''}');
@@ -56,12 +99,14 @@ Food? parseBarcodeFood(Map<String, dynamic> product, String requestedCode) {
   if (name is! String || name.trim().isEmpty || n is! Map) return null;
 
   final counted = _countedServing(product['serving_size']);
+  final named = _namedServing(product['serving_size']);
   final serving =
       _quantity(
         product['serving_quantity'],
         product['serving_quantity_unit'],
       ) ??
       _measuredQuantity(product['serving_size']) ??
+      named?.$2 ??
       (counted == null ? null : (counted.$3, counted.$4));
   final package =
       _quantity(
@@ -69,16 +114,29 @@ Food? parseBarcodeFood(Map<String, dynamic> product, String requestedCode) {
         product['product_quantity_unit'],
       ) ??
       _measuredQuantity(product['quantity']);
+  final statedServing =
+      _measuredQuantity(product['serving_size']) ??
+      named?.$2 ??
+      (counted == null ? null : (counted.$3, counted.$4));
+  final statedPackage = _measuredQuantity(product['quantity']);
+  bool disagrees((double, String)? a, (double, String)? b) =>
+      a != null && b != null && (a.$2 != b.$2 || (a.$1 - b.$1).abs() > 0.0001);
+  if (disagrees(serving, statedServing) || disagrees(package, statedPackage)) {
+    return null;
+  }
   final per = product['nutrition_data_per']?.toString().toLowerCase();
   final kcal100 = number(n['energy-kcal_100g']);
   final kcalServing = number(n['energy-kcal_serving']);
-  // OFF uses the _100g suffix and the 100g selector for both 100 g and
-  // 100 mL. Explicit structured units determine the dimension. Conflicting
-  // units must never be used to convert servings or packages.
-  final volume =
-      per == '100ml' ||
-      (serving?.$2 == 'mL' && (package == null || package.$2 == 'mL')) ||
-      (package?.$2 == 'mL' && serving == null);
+  // OFF uses _100g for both 100 g and 100 mL. Conflicting dimensions
+  // cannot establish which measure the per-100 values describe.
+  final conflict =
+      serving != null && package != null && serving.$2 != package.$2;
+  final volume = per == '100ml' || serving?.$2 == 'mL' || package?.$2 == 'mL';
+  if ((conflict ||
+          (per == '100ml' && (serving?.$2 == 'g' || package?.$2 == 'g'))) &&
+      !(per == 'serving' && validAmount(kcalServing))) {
+    return null;
+  }
   final use100 =
       validAmount(kcal100) && !(per == 'serving' && validAmount(kcalServing));
   if (!use100 && !validAmount(kcalServing)) return null;
@@ -106,12 +164,29 @@ Food? parseBarcodeFood(Map<String, dynamic> product, String requestedCode) {
     units.add(PortionUnit(serving.$2, serving.$1, 1));
   }
   if (use100 && package != null && package.$2 == basisUnit) {
-    units.add(PortionUnit('package', 1, package.$1));
+    var container = basisUnit == 'mL'
+        ? _container(product['packaging_tags'])
+        : null;
+    if (basisUnit == 'mL' &&
+        (named?.$1 == 'can' || named?.$1 == 'bottle') &&
+        named!.$2.$2 == package.$2 &&
+        (named.$2.$1 - package.$1).abs() < 0.0001 &&
+        (container == null || container == named.$1)) {
+      container = named.$1;
+    }
+    units.add(PortionUnit(container ?? 'package', 1, package.$1));
   } else if (!use100 &&
       serving != null &&
       package != null &&
       serving.$2 == package.$2) {
-    units.add(PortionUnit('package', 1, package.$1 / serving.$1));
+    units.add(
+      PortionUnit(
+        (serving.$2 == 'mL' ? _container(product['packaging_tags']) : null) ??
+            'package',
+        1,
+        package.$1 / serving.$1,
+      ),
+    );
   }
   final food = Food(
     id: 'off:$code',
