@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+import 'off_food.dart' show parseBarcodeFood;
 import 'models.dart';
 
 enum OnlineProvider { usda, openFoodFacts }
@@ -296,6 +297,8 @@ class OnlineFoods {
       }
       final kcal = nutrients[1008];
       if (kcal == null) continue;
+      final serving = number(item['servingSize']);
+      final servingUnit = item['servingSizeUnit']?.toString().toLowerCase();
       final f = Food(
         id: 'usda:$id',
         name: name,
@@ -310,6 +313,14 @@ class OnlineFoods {
           nutrients[1005],
           nutrients[1004],
         ),
+        units:
+            serving != null &&
+                serving.isFinite &&
+                serving > 0 &&
+                serving <= 5000 &&
+                servingUnit == 'g'
+            ? [PortionUnit('serving', 1, serving)]
+            : const [],
         sourceUrl: 'https://fdc.nal.usda.gov/food-details/$id/nutrients',
       );
       if (f.valid) result.add(f);
@@ -339,7 +350,7 @@ class OnlineFoods {
         'json': '1',
         'page_size': '$onlinePageSize',
         'page': '$page',
-        'fields': 'code,product_name,brands,nutriments',
+        'fields': 'code,product_name,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit',
       }),
     );
     if (data is! Map || data['products'] is! List) {
@@ -351,6 +362,11 @@ class OnlineFoods {
       final id = item['code']?.toString(),
           name = item['product_name']?.toString();
       if (id == null || name == null || name.trim().isEmpty) continue;
+      final measured = parseBarcodeFood(Map<String, dynamic>.from(item), id);
+      if (measured != null) {
+        result.add(measured);
+        continue;
+      }
       final n = item['nutriments'] as Map;
       final kcal100 = number(n['energy-kcal_100g']);
       final kcalServing = number(n['energy-kcal_serving']);

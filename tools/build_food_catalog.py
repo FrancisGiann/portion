@@ -33,20 +33,24 @@ def portions(z, ids):
     result = {}
     for row in rows(z, 'food_portion.csv'):
         fid = row['fdc_id']
-        if fid not in ids or fid in result:
+        if fid not in ids:
             continue
         grams = finite(row['gram_weight'])
         amount = finite(row['amount'])
         label = row['portion_description'].strip() or row['modifier'].strip()
         # Use only unambiguous household measures. Gram weights refer to the
         # entire stated portion, including its quantity.
-        match = re.fullmatch(r'(\d+(?:\.\d+)?)\s+(cup|cups|tbsp|tsp|tablespoon|teaspoon|piece|slice|oz|fl oz)', label, re.I)
+        match = re.fullmatch(r'(\d+(?:\.\d+)?)\s+(cup|cups|tbsp|tsp|tablespoon|teaspoon|piece|pieces|slice|slices|serving|servings|oz|fl oz)', label, re.I)
         if match:
             amount, label = float(match[1]), match[2].lower()
-        elif label.lower() not in ('cup', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'piece', 'slice', 'oz', 'fl oz') or not amount:
+        elif label.lower() not in ('cup', 'cups', 'tbsp', 'tsp', 'tablespoon', 'teaspoon', 'piece', 'pieces', 'slice', 'slices', 'serving', 'servings', 'oz', 'fl oz') or not amount:
             continue
         if grams and amount:
-            result[fid] = [{'unit': label, 'quantity': amount, 'basisQuantity': grams}]
+            label = {'cups': 'cup', 'pieces': 'piece', 'slices': 'slice',
+                     'servings': 'serving'}.get(label.lower(), label.lower())
+            measures = result.setdefault(fid, [])
+            if not any(u['unit'] == label for u in measures):
+                measures.append({'unit': label, 'quantity': amount, 'basisQuantity': grams})
     return result
 
 def generic(path, release):
@@ -90,7 +94,7 @@ BRANDS = re.compile(
 
 def branded(path):
     with zipfile.ZipFile(path) as z:
-        brands, codes = {}, {}
+        brands, codes, units = {}, {}, {}
         for r in rows(z, 'branded_food.csv'):
             brand = r['brand_name'].strip() or r['brand_owner'].strip()
             if (not BRANDS.search(brand) or r['serving_size_unit'].lower() != 'g'
@@ -99,6 +103,9 @@ def branded(path):
             fid = r['fdc_id']
             brands[fid] = brand
             codes[fid] = r['gtin_upc'].strip()
+            serving = finite(r.get('serving_size'))
+            if serving and 0 < serving <= 5000:
+                units[fid] = [{'unit': 'serving', 'quantity': 1, 'basisQuantity': serving}]
         names = {}
         for r in rows(z, 'food.csv'):
             if r['fdc_id'] in brands:
@@ -110,7 +117,7 @@ def branded(path):
                 value = finite(r['amount'])
                 if value is not None:
                     nutrients.setdefault(fid, {})[NUTRIENTS[nid]] = value
-        return make_foods(names, nutrients, {}, 'Branded 2023-10', brands, codes)
+        return make_foods(names, nutrients, units, 'Branded 2023-10', brands, codes)
 
 def canonical_barcode(value):
     if len(value) == 14 and value.startswith('0'):
@@ -316,6 +323,38 @@ FILIPINO_RECIPES = [
  ('Chocolate sundae, fast-food style', 'Jollibee McDonalds chocolate sundae', 'icecream:100 syrup:20', 120),
 ]
 
+# Counts describe the assumed number of similarly sized items in the recipe's
+# edible yield. These are estimates, not restaurant portion declarations.
+RECIPE_PIECES = {
+    'Tortang talong': 1, 'Lumpiang gulay-style rolls': 3,
+    'Lumpiang shanghai-style rolls': 5, 'Kwek kwek-style eggs': 4,
+    'Banana cue-style': 1, 'Turon-style banana rolls': 1,
+    'Puto-style rice cakes': 4, 'Kutsinta-style rice cakes': 4,
+    'Bibingka-style rice cake': 1, 'Suman-style rice cake': 1,
+    'Ensaymada-style sweet bread': 1,
+    'Pork siomai-style dumplings': 4, 'Shrimp siomai-style dumplings': 4,
+    'Longganisa-style sausage': 2, 'Fish ball-style snack': 5,
+    'Squid ball-style snack': 5, 'Kikiam-style rolls': 2,
+    'Camote cue-style': 1, 'Maruya-style banana fritters': 2,
+    'Lumpiang sariwa-style': 1,
+    'Fried chicken, fast-food style': 1, 'Hamburger, fast-food style': 1,
+    'Cheeseburger, fast-food style': 1, 'Chicken sandwich, fast-food style': 1,
+    'Chicken nuggets, fast-food style': 4,
+    'Hotdog sandwich, fast-food style': 1,
+    'Chocolate cake slice, bakery style': 1, 'Mocha cake slice, bakery style': 1,
+    'Cheese roll, bakery style': 1,
+}
+
+def recipe_units(name, yield_g, existing=()):
+    """Each recipe yield is one estimated serving. Counted items share that yield."""
+    units = []
+    count = RECIPE_PIECES.get(name)
+    if count:
+        units.append({'unit': 'piece', 'quantity': 1, 'basisQuantity': round(yield_g / count, 4)})
+    units.append({'unit': 'serving', 'quantity': 1, 'basisQuantity': yield_g})
+    units.extend(u for u in existing if u['unit'] not in ('piece', 'serving'))
+    return units
+
 def recipe_foods(foods):
     lookup = {f['sourceId']: f for f in foods}
     result = []
@@ -341,8 +380,7 @@ def recipe_foods(foods):
             'name': name, 'aliases': aliases, 'source': 'Portion recipe estimate · USDA FDC ingredients',
             'sourceId': 'recipe:' + name, 'basisUnit': 'g', 'basisQuantity': 100,
             'nutrition': total, 'estimated': True,
-            'units': ([{'unit': 'serving', 'quantity': 1, 'basisQuantity': yield_g}]
-                      if (name, aliases, spec, yield_g) in FILIPINO_RECIPES else
+            'units': recipe_units(name, yield_g,
                       [{'unit': 'bowl', 'quantity': 1, 'basisQuantity': 250}]
                       if 'soup' in name.lower() or 'porridge' in name.lower() else []),
             'sourceUrl': 'https://fdc.nal.usda.gov/download-datasets/',

@@ -130,6 +130,29 @@ class PortionUnit {
 String formatQuantity(double n) => n == n.roundToDouble()
     ? n.toInt().toString()
     : n.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+
+String portionLabel(double quantity, String unit) {
+  final label = unit.toLowerCase();
+  final singular = switch (label) {
+    'pieces' => 'piece',
+    'servings' => 'serving',
+    'cups' => 'cup',
+    'slices' => 'slice',
+    _ => unit,
+  };
+  final plural =
+      quantity > 1 &&
+      const {
+        'piece',
+        'serving',
+        'cup',
+        'slice',
+        'bowl',
+        'package',
+      }.contains(singular.toLowerCase());
+  return '${formatQuantity(quantity)} ${plural ? '${singular}s' : singular}';
+}
+
 String kcalText(double n) => n.round().toString().replaceAllMapped(
   RegExp(r'\B(?=(\d{3})+(?!\d))'),
   (_) => ',',
@@ -217,6 +240,40 @@ class Food {
             u.basisQuantity > 0,
       );
   PortionUnit get base => PortionUnit(basisUnit, basisQuantity, basisQuantity);
+
+  /// Named measures expressed as one unit, with duplicate units removed.
+  /// The base measure remains available for custom entry.
+  List<PortionUnit> get portionUnits {
+    final result = <PortionUnit>[];
+    final seen = <String>{};
+    for (final u in [...units, base]) {
+      if (!u.quantity.isFinite ||
+          u.quantity <= 0 ||
+          !u.basisQuantity.isFinite ||
+          u.basisQuantity <= 0) {
+        continue;
+      }
+      final key = switch (u.unit.toLowerCase()) {
+        'pieces' => 'piece',
+        'servings' => 'serving',
+        'cups' => 'cup',
+        'slices' => 'slice',
+        _ => u.unit.toLowerCase(),
+      };
+      if (!seen.add(key)) continue;
+      result.add(
+        key == 'piece' || key == 'serving'
+            ? PortionUnit(key, 1, u.basisQuantity / u.quantity)
+            : PortionUnit(
+                key == 'cup' || key == 'slice' ? key : u.unit,
+                u.quantity,
+                u.basisQuantity,
+              ),
+      );
+    }
+    return result;
+  }
+
   Nutrition forBasis(double quantity) =>
       nutrition.scale(quantity / basisQuantity);
 }
@@ -234,7 +291,7 @@ class Selection {
   ]) => Selection(
     food,
     unit.basisQuantity * multiplier,
-    '${formatQuantity(unit.quantity * multiplier)} ${unit.unit}',
+    portionLabel(unit.quantity * multiplier, unit.unit),
   );
   Map<String, dynamic> toJson() => {
     'foodId': food.id,

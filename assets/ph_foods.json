@@ -68,7 +68,13 @@
         "carbs": 17,
         "fat": 1.5
       },
-      "units": [],
+      "units": [
+        {
+          "unit": "piece",
+          "quantity": 1,
+          "basisQuantity": 1
+        }
+      ],
       "aliases": "bread roll pan de sal",
       "preparation": "Baked",
       "brand": "",
@@ -89,7 +95,13 @@
         "carbs": 0.6,
         "fat": 5.3
       },
-      "units": [],
+      "units": [
+        {
+          "unit": "piece",
+          "quantity": 1,
+          "basisQuantity": 1
+        }
+      ],
       "aliases": "itlog egg",
       "preparation": "Boiled",
       "brand": "",

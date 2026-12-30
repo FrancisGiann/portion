@@ -98,7 +98,7 @@ class TrackerStore {
     return store;
   }
 
-  static const seedVersion = '4';
+  static const seedVersion = '5';
 
   static Future<Database> _openOffCatalog() async {
     final directory = await getDatabasesPath();

@@ -8,6 +8,8 @@ The main SQLite asset contains USDA SR Legacy, FNDDS and selected branded produc
 
 Filipino dishes and fast-food-style entries use ingredient-based estimates calculated from USDA records. Recipe ingredient weights and assumed edible yields are in `tools/build_food_catalog.py`. Chain-inspired entries are estimates and do not represent official chain nutrition. Recipes, cooking yields and portion sizes vary. Use the package or restaurant label when available. Some estimates use substitutes, including blood sausage for blood dishes, cooked pork chitterlings for chicken intestines and generic sausage for longganisa.
 
+Each recipe yield represents one estimated serving. For counted recipes, `RECIPE_PIECES` specifies the assumed number of equal pieces in that yield. The displayed weight and calories per piece are calculated from that assumption. Pandesal and boiled egg retain their original per-piece estimates without an inferred gram weight. USDA measures and Open Food Facts serving weights are used only when supplied by the source.
+
 To regenerate the USDA data, download the CSV archives from [FoodData Central](https://fdc.nal.usda.gov/download-datasets/).
 
 ```sh

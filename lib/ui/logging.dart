@@ -717,6 +717,28 @@ class PortionSheet extends StatefulWidget {
 
 class _PortionSheetState extends State<PortionSheet> {
   late final String id = newId();
+  late final List<PortionUnit> quickUnits = _quickUnits(widget.food);
+  int unitIndex = 0;
+
+  static List<PortionUnit> _quickUnits(Food food) {
+    final measures = food.portionUnits;
+    final named = measures.where(
+      (u) =>
+          u.unit != food.basisUnit || u.unit == 'piece' || u.unit == 'serving',
+    );
+    final choices = named.isEmpty ? measures : named.toList();
+    int priority(PortionUnit u) => switch (u.unit) {
+      'piece' => 0,
+      'serving' => 1,
+      'package' => 3,
+      _ => 2,
+    };
+    return [
+      for (var rank = 0; rank <= 3; rank++)
+        ...choices.where((u) => priority(u) == rank),
+    ];
+  }
+
   bool busy = false;
   String? error;
   Future<void> choose(Selection selection) async {
@@ -745,11 +767,15 @@ class _PortionSheetState extends State<PortionSheet> {
   @override
   Widget build(BuildContext context) {
     final f = widget.food, p = palette(widget.t);
-    final unit = f.units.isNotEmpty ? f.units.first : f.base;
+    final unit = quickUnits[unitIndex];
     final pieces = unit.unit == 'piece';
-    final amounts = pieces ? [1.0, 2.0, 3.0] : [.5, 1.0, 1.5];
-    final named = !pieces && (unit.unit == 'serving' || unit.unit == 'mL');
-    final choices = unit.unit == 'g' && f.units.isEmpty ? <double>[1] : amounts;
+    final choices = pieces
+        ? [1.0, 2.0, 3.0]
+        : unit.unit == 'serving'
+        ? [.5, 1.0, 1.5, 2.0]
+        : unit.unit == 'g' && f.units.isEmpty
+        ? <double>[1]
+        : [.5, 1.0, 1.5];
     return Padding(
       padding: EdgeInsets.only(
         left: 22,
@@ -789,6 +815,22 @@ class _PortionSheetState extends State<PortionSheet> {
               style: TextStyle(color: p.dim),
             ),
             const SizedBox(height: 16),
+            if (quickUnits.length > 1) ...[
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < quickUnits.length; i++)
+                    ChoiceChip(
+                      label: Text(quickUnits[i].unit),
+                      selected: unitIndex == i,
+                      onSelected: busy
+                          ? null
+                          : (_) => setState(() => unitIndex = i),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
             for (var i = 0; i < choices.length; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -796,9 +838,6 @@ class _PortionSheetState extends State<PortionSheet> {
                   builder: (_) {
                     final factor = choices[i];
                     final selection = Selection.fromUnit(f, unit, factor);
-                    final name = named
-                        ? ['Small', 'Regular', 'Large'][i]
-                        : selection.portion;
                     return PressScale(
                       reduced: reduced(context, widget.t),
                       onTap: busy ? null : () => choose(selection),
@@ -808,15 +847,13 @@ class _PortionSheetState extends State<PortionSheet> {
                         child: ListTile(
                           enabled: !busy,
                           title: Text(
-                            name,
+                            selection.portion,
                             style: TextStyle(
                               color: p.text,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          subtitle: named
-                              ? Text(selection.portion)
-                              : unit.unit == 'cup' && f.basisUnit == 'g'
+                          subtitle: unit.unit != 'g' && f.basisUnit == 'g'
                               ? Text('~${selection.basisQuantity.round()} g')
                               : null,
                           trailing: Text(
@@ -873,16 +910,40 @@ class PortionEditor extends StatefulWidget {
 }
 
 class _PortionEditorState extends State<PortionEditor> {
+  static String editableQuantity(double amount) => amount.isFinite
+      ? double.parse(amount.toStringAsPrecision(12))
+            .toString()
+            .replaceFirst(RegExp(r'\.0$'), '')
+      : '';
+
   late final List<PortionUnit> units = [
     widget.food.base,
-    ...widget.food.units.where((u) => u.unit != widget.food.basisUnit),
+    ...widget.food.portionUnits.where(
+      (u) => u.unit.toLowerCase() != widget.food.basisUnit.toLowerCase(),
+    ),
   ];
-  int index = 0;
+  late int index = _initialIndex();
+  int _initialIndex() {
+    final label = widget.initial?.portion.toLowerCase().trim();
+    if (label == null) return 0;
+    for (var i = 0; i < units.length; i++) {
+      final unit = units[i].unit.toLowerCase();
+      if (label.endsWith(' $unit') || label.endsWith(' ${unit}s')) return i;
+    }
+    return 0;
+  }
+
   late final TextEditingController qty = TextEditingController(
-    text: formatQuantity(widget.initial?.basisQuantity ?? units.first.quantity),
+    text: editableQuantity(
+      widget.initial == null
+          ? units[index].quantity
+          : widget.initial!.basisQuantity /
+                units[index].basisQuantity *
+                units[index].quantity,
+    ),
   );
   late double _basis =
-      widget.initial?.basisQuantity ?? units.first.basisQuantity;
+      widget.initial?.basisQuantity ?? units[index].basisQuantity;
   bool get valid =>
       double.tryParse(qty.text) != null &&
       double.parse(qty.text).isFinite &&
@@ -903,10 +964,9 @@ class _PortionEditorState extends State<PortionEditor> {
     final b = basis;
     setState(() {
       index = next;
-      if (b > 0) {
-        qty.text = (b / units[index].basisQuantity * units[index].quantity)
-            .toStringAsPrecision(12)
-            .replaceFirst(RegExp(r'\.?0+$'), '');
+      if (b.isFinite && b > 0 && b <= 1000000) {
+        final amount = b / units[index].basisQuantity * units[index].quantity;
+        qty.text = editableQuantity(amount);
       } else {
         qty.text = formatQuantity(units[index].quantity);
         _basis = units[index].basisQuantity;
@@ -923,7 +983,7 @@ class _PortionEditorState extends State<PortionEditor> {
   Selection get selection => Selection(
     widget.food,
     basis,
-    '${formatQuantity(double.parse(qty.text))} ${units[index].unit}',
+    portionLabel(double.parse(qty.text), units[index].unit),
   );
   Future<void> savePersonal() async {
     final name = TextEditingController();

@@ -3,6 +3,7 @@ import sqlite3
 import unittest
 from build_off_ph_catalog import DATABASE, SOURCE, convert, grams
 from build_food_database import ROOT, SEED_RECIPE_NAMES
+from build_food_catalog import RECIPES, FILIPINO_RECIPES, RECIPE_PIECES
 
 
 class CatalogTests(unittest.TestCase):
@@ -43,6 +44,20 @@ class CatalogTests(unittest.TestCase):
                 row = db.execute('SELECT data FROM foods WHERE name=?', (name,)).fetchone()
                 self.assertIsNotNone(row)
                 self.assertGreater(json.loads(row[0])['nutrition']['kcal'], 0)
+
+    def test_recipe_servings_and_pieces_match_edible_yields(self):
+        recipes = json.loads((ROOT / 'assets/filipino_recipes.json').read_text())
+        yields = {name: weight for name, _, _, weight in RECIPES + FILIPINO_RECIPES}
+        self.assertTrue(set(RECIPE_PIECES).issubset(yields))
+        for food in recipes:
+            units = {u['unit']: u for u in food['units']}
+            self.assertEqual(units['serving']['basisQuantity'], yields[food['name']])
+            if food['name'] in RECIPE_PIECES:
+                self.assertAlmostEqual(
+                    units['piece']['basisQuantity'] * RECIPE_PIECES[food['name']],
+                    yields[food['name']], places=3)
+            else:
+                self.assertNotIn('piece', units)
 
 
 if __name__ == '__main__':

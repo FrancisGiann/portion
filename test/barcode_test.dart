@@ -194,6 +194,21 @@ void main() {
     expect(mixed.units.any((u) => u.unit == 'package'), isFalse);
   });
 
+  test('uses an explicit counted serving only when its measure matches', () {
+    final data = {
+      ...product(),
+      'serving_size': '4 pieces (40 g)',
+      'serving_quantity': 40,
+      'serving_quantity_unit': 'g',
+    };
+    final food = parseBarcodeFood(data, ean)!;
+    final piece = food.units.singleWhere((u) => u.unit == 'piece');
+    expect(piece.basisQuantity, 10);
+    expect(food.forBasis(piece.basisQuantity * 2).kcal, closeTo(26, .001));
+    final conflict = parseBarcodeFood({...data, 'serving_quantity': 50}, ean)!;
+    expect(conflict.units.any((u) => u.unit == 'piece'), isFalse);
+  });
+
   test(
     'successful lookup persists before portion choice and works offline',
     () async {

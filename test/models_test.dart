@@ -20,6 +20,31 @@ void main() {
     expect(rice.forBasis(180).kcal, 234);
     expect(rice.forBasis(200).kcal, 260);
   });
+  test('normalizes stated counts and removes duplicate measures', () {
+    const food = Food(
+      id: 'test:rolls',
+      name: 'Rolls',
+      source: 'Test',
+      sourceId: 'rolls',
+      basisUnit: 'g',
+      basisQuantity: 100,
+      nutrition: Nutrition(200, 10, 20, 5),
+      units: [
+        PortionUnit('pieces', 4, 120),
+        PortionUnit('piece', 1, 30),
+        PortionUnit('serving', 1, 120),
+      ],
+    );
+    final units = food.portionUnits;
+    expect(units.map((u) => u.unit), ['piece', 'serving', 'g']);
+    final two = Selection.fromUnit(food, units.first, 2);
+    expect(two.portion, '2 pieces');
+    expect(two.basisQuantity, 60);
+    expect(two.nutrition.kcal, 120);
+    final half = Selection.fromUnit(food, units[1], .5);
+    expect(half.portion, '0.5 serving');
+    expect(half.nutrition.kcal, 120);
+  });
   test('sums before rounding', () {
     const serving = Nutrition(205, 10, 20, 5);
     final total = Nutrition.sum([serving.scale(.5), serving.scale(.5)]);
