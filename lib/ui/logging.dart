@@ -183,7 +183,7 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
-  Future<void> submit({bool force = false}) async {
+  Future<void> submit() async {
     debounce?.cancel();
     if (loading && input.text.trim() == query) return;
     final q = input.text.trim(), token = ++generation;
@@ -204,10 +204,6 @@ class _SearchPageState extends State<SearchPage> {
     }
     await _local(q);
     if (!mounted || token != generation) return;
-    if (!force && local.length >= 5) {
-      setState(() => loading = false);
-      return;
-    }
     await requestOnline(q, token, {
       for (final provider in OnlineProvider.values) provider: 1,
     }, first: true);
@@ -485,7 +481,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
       if (query.isNotEmpty)
         TextButton.icon(
-          onPressed: loading ? null : () => submit(force: true),
+          onPressed: loading ? null : submit,
           icon: const Icon(Icons.public),
           label: const Text('Search online'),
         ),

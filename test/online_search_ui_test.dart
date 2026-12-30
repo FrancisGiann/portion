@@ -24,14 +24,21 @@ Food example(String id, String name) => Food(
 class _Database extends Fake implements Database {}
 
 class _Store extends TrackerStore {
-  _Store() : super(_Database());
+  final int matchCount;
+  _Store({this.matchCount = 1}) : super(_Database());
 
   @override
   Future<FoodPage> searchPage(
     String query, {
     FoodCursor? after,
     int limit = 40,
-  }) async => FoodPage([example('local:$query', 'Local $query')], null);
+  }) async => FoodPage([
+    for (var i = 0; i < matchCount; i++)
+      example(
+        i == 0 ? 'local:$query' : 'local:$query:$i',
+        i == 0 ? 'Local $query' : 'Local $query $i',
+      ),
+  ], null);
 }
 
 class _Online extends OnlineFoods {
@@ -59,6 +66,44 @@ class _Online extends OnlineFoods {
 }
 
 void main() {
+  testWidgets('explicit submit searches online with many local matches', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final tracker = Tracker(
+      _Store(matchCount: 8),
+      await SharedPreferences.getInstance(),
+    );
+    final online = _Online();
+    await tester.pumpWidget(
+      MaterialApp(home: SearchPage(tracker, online: online)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'rice');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(online.requests, isEmpty);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    await tester.pump();
+    expect(online.requests, contains('rice'));
+    expect(find.text('Local rice'), findsOneWidget);
+    final stream = online.requests['rice']!;
+    stream.add(
+      OnlineSearchResult(OnlineProvider.openFoodFacts, [
+        example('off:1', 'Online rice'),
+      ]),
+    );
+    await tester.pump();
+    expect(find.text('Local rice'), findsOneWidget);
+    expect(find.text('Online rice'), findsOneWidget);
+    unawaited(stream.close());
+    await tester.pumpWidget(const SizedBox.shrink());
+    tracker.dispose();
+  });
   testWidgets('partial results stay visible and stale responses are ignored', (
     tester,
   ) async {

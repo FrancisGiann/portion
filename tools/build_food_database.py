@@ -7,8 +7,51 @@ import json
 import re
 import sqlite3
 from pathlib import Path
+from build_food_catalog import RECIPES
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# Keep legacy IDs stable while replacing unverified menu estimates with
+# reproducible ingredient estimates. Display names explicitly identify styles.
+SEED_RECIPE_NAMES = {
+    'ph:chicken-adobo': ('Chicken adobo-style', 'Chicken adobo'),
+    'ph:pork-adobo': ('Pork adobo-style', 'Pork adobo'),
+    'ph:sinigang': ('Pork sinigang-style soup', 'Pork sinigang'),
+    'ph:sisig': ('Pork sisig-style', 'Sisig'),
+    'ph:kare-kare': ('Pork kare-kare-style stew', 'Kare-kare'),
+    'ph:longganisa': ('Longganisa-style sausage', 'Lucban longganisa'),
+    'ph:tortang-talong': ('Tortang talong', 'Tortang talong'),
+    'ph:lumpia': ('Lumpiang shanghai-style rolls', 'Lumpia Shanghai'),
+    'ph:taho': ('Taho-style tofu dessert', 'Taho'),
+    'ph:turon': ('Turon-style banana rolls', 'Turon'),
+    'ph:chickenjoy': ('Fried chicken, fast-food style', 'Chickenjoy-style fried chicken Jollibee'),
+    'ph:chicken-mcdo': ('Fried chicken, fast-food style', 'Chicken McDo-style McDonalds'),
+    'ph:jolly-spaghetti': ('Spaghetti, fast-food style', 'Jolly Spaghetti-style Jollibee'),
+    'ph:mcspaghetti': ('Spaghetti, fast-food style', 'McSpaghetti-style McDonalds'),
+    'ph:burger-steak': ('Burger steak, fast-food style', 'Burger Steak-style Jollibee'),
+    'ph:yumburger': ('Hamburger, fast-food style', 'Yumburger-style Jollibee'),
+    'ph:pm1': ('Grilled chicken with rice, fast-food style', 'PM1-style Mang Inasal'),
+    'ph:chao-fan': ('Chinese-style fried rice with pork', 'Chao Fan-style Chowking'),
+}
+
+def merge_seed_recipes(base, recipes):
+    by_name = {f['name']: f for f in recipes}
+    used = set()
+    existing_recipe_names = {r[0] for r in RECIPES}
+    merged = []
+    for original in base:
+        mapping = SEED_RECIPE_NAMES.get(original['id'])
+        if mapping is None:
+            merged.append(original)
+            continue
+        name, display = mapping
+        recipe = by_name[name]
+        used.add(name)
+        merged.append({**recipe, 'id': original['id'], 'name': display,
+                       'aliases': recipe['aliases'] + ' ' + original.get('aliases', '')})
+    # Earlier recipe IDs remain available to saved combinations and servings.
+    return merged + [f for f in recipes if f['name'] not in used or
+                     f['name'] in existing_recipe_names]
 
 def normalize(value):
     groups = {'áàâäãåā': 'a', 'çćč': 'c', 'éèêëē': 'e', 'íìîïī': 'i',
@@ -54,4 +97,4 @@ if __name__ == '__main__':
     recipes = json.loads((ROOT / 'assets/filipino_recipes.json').read_text())
     catalog = [f for path in sorted(glob.glob(str(ROOT / 'assets/usda/[0-9]*.json')))
                for f in json.loads(Path(path).read_text())]
-    build(base + recipes + catalog)
+    build(merge_seed_recipes(base, recipes) + catalog)

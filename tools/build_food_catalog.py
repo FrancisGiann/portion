@@ -162,6 +162,15 @@ INGREDIENTS = {
  'cocoa': '169593', 'glutinous': '169711', 'shrimp': '175180',
  'chitterlings': '167856', 'water': '173647', 'butter': '173410',
  'tofu': '172449', 'radish': '169276', 'sardine': '175140', 'cheese': '170899',
+ 'groundpork': '167903', 'steak': '174774', 'roastpork': '168223',
+ 'sausage': '174584', 'ham': '168110', 'friedchicken': '171448',
+ 'friedrice': '2708951', 'bread': '174924', 'bun': '2707657',
+ 'hotdog': '174615', 'patty': '171797', 'fries': '2709456',
+ 'icecream': '2705630', 'cake': '2707891', 'syrup': '2710276',
+ 'liver': '171061', 'porkbelly': '2705901', 'tomatosauce': '2710247',
+ 'noodles': '2708355', 'coffee': '2710375',
+ 'bloodsausage': '171618', 'squid': '171982', 'jackfruit': '174687',
+ 'chili': '170106',
 }
 
 # Names, aliases, ingredient weights and optional assumed final yield in grams.
@@ -221,10 +230,96 @@ RECIPES = [
  ('Maja blanca-style', 'coconut corn pudding', 'coconut:80 corn:45 sugar:15 flour:12', 150),
 ]
 
+# Each yield below represents one approximate edible serving. These are
+# ingredient estimates, including chain-inspired examples, and are not chain
+# nutrition declarations. Prepared USDA ingredients are used as proxies.
+FILIPINO_RECIPES = [
+ ('Pork siomai-style dumplings', 'siomai shumai pork dumplings', 'groundpork:75 flour:22 onion:8 garlic:3 soy:5', 110),
+ ('Shrimp siomai-style dumplings', 'siomai shrimp shumai', 'shrimp:60 groundpork:35 flour:20 onion:8 soy:5', 125),
+ ('Pork lechon-style roast', 'lechon baboy roasted pig', 'roastpork:120 salt:1', 120),
+ ('Lechon kawali-style pork belly', 'crispy fried pork belly', 'porkbelly:100 oil:3 salt:1', 104),
+ ('Lechon paksiw-style pork', 'leftover roast pork vinegar sauce', 'roastpork:110 vinegar:18 sugar:8 garlic:4 tomatosauce:25', 165),
+ ('Chicken lechon-style roast', 'lechon manok roasted chicken', 'chicken:140 oil:8 garlic:4 salt:1', 150),
+ ('Tapsilog', 'beef tapa sinangag itlog silog', 'steak:85 friedrice:145 egg:50 oil:3 soy:5 sugar:3', 285),
+ ('Tosilog', 'tocino sinangag itlog silog', 'roastpork:85 friedrice:145 egg:50 sugar:8 soy:5 oil:3', 295),
+ ('Longsilog', 'longganisa sinangag itlog silog', 'sausage:80 friedrice:145 egg:50 oil:3', 278),
+ ('Bangsilog', 'bangus milkfish sinangag itlog silog', 'milkfish:90 friedrice:145 egg:50 oil:3', 288),
+ ('Hotsilog', 'hotdog sinangag itlog silog', 'hotdog:65 friedrice:145 egg:50 oil:3', 263),
+ ('Chicksilog', 'chicken sinangag itlog silog', 'friedchicken:110 friedrice:145 egg:50', 305),
+ ('Cornsilog', 'corned beef sinangag itlog silog', 'steak:80 friedrice:145 egg:50 onion:15 oil:4 salt:1', 295),
+ ('Tuyosilog', 'tuyo dried fish sinangag itlog silog', 'mackerel:70 friedrice:145 egg:50 oil:4', 269),
+ ('Pork dinuguan-style stew', 'dinuguan pork blood stew', 'pork:90 bloodsausage:50 vinegar:20 onion:15 garlic:5 oil:5 water:45', 230),
+ ('Bicol express-style pork', 'ginataang baboy chili coconut', 'pork:115 coconut:70 chili:15 onion:12 garlic:4 oil:4', 215),
+ ('Pork kare-kare-style stew', 'kare kare peanut oxtail style', 'pork:110 peanuts:25 eggplant:40 beans:40 onion:12 oil:4 water:35', 265),
+ ('Chicken curry, Filipino-style', 'ginataang manok curry', 'chicken:120 potato:65 coconut:45 carrot:25 onion:12 oil:5', 265),
+ ('Humba-style pork', 'sweet braised pork visayan humba', 'roastpork:120 soy:12 vinegar:12 sugar:10 garlic:5 water:30', 185),
+ ('Pork pata tim-style', 'braised pork soy sauce', 'roastpork:130 soy:12 sugar:8 cabbage:40 oil:4 water:20', 210),
+ ('Tocino-style pork', 'sweet cured pork tocino', 'roastpork:100 sugar:9 soy:7 garlic:3 oil:3', 120),
+ ('Tapa-style beef', 'beef tapa cured beef', 'steak:100 soy:10 sugar:5 garlic:4 oil:4', 120),
+ ('Longganisa-style sausage', 'longganisa sweet garlic sausage', 'sausage:95 sugar:4 garlic:3 vinegar:4', 105),
+ ('Pork barbecue rice plate', 'baboy bbq kanin', 'pork:110 rice:150 soy:8 sugar:5 oil:4', 275),
+ ('Inasal rice plate', 'Bacolod chicken inasal kanin', 'chicken:140 rice:150 oil:9 vinegar:10 ginger:4 garlic:4', 310),
+ ('Pancit lomi-style', 'Batangas thick egg noodle soup lomi', 'pasta:125 pork:45 egg:35 cabbage:30 onion:10 oil:4 water:100 soy:5', 350),
+ ('Pancit miki guisado', 'miki egg noodles pancit', 'pasta:150 pork:50 carrot:25 cabbage:30 onion:12 soy:8 oil:6', 280),
+ ('Pancit habhab-style', 'Lucban pancit habhab noodles', 'pasta:150 pork:45 beans:35 carrot:20 onion:10 soy:8 oil:6', 270),
+ ('Pancit malabon-style', 'Malabon shrimp rice noodles', 'rice_noodles:150 shrimp:60 egg:30 garlic:4 oil:7 fishsauce:5', 255),
+ ('Pancit luglug-style', 'luglug rice noodle shrimp sauce', 'rice_noodles:150 shrimp:45 pork:35 egg:25 oil:6 fishsauce:5', 265),
+ ('Pancit sotanghon', 'sotanghon glass noodle chicken', 'noodles:150 chicken:55 cabbage:35 carrot:25 onion:12 oil:6 soy:8', 285),
+ ('Pancit palabok with pork', 'palabok shrimp egg pork noodles', 'rice_noodles:140 shrimp:40 groundpork:30 egg:35 oil:6 garlic:4', 255),
+ ('Pork sinigang with gabi-style', 'sinigang na baboy soup', 'pork:110 potato:60 radish:40 tomato:40 spinach:25 lemon:15 water:110', 390),
+ ('Sinigang na hipon', 'shrimp sour soup', 'shrimp:110 radish:45 okra:35 tomato:40 spinach:25 lemon:15 water:130', 390),
+ ('Sinigang na bangus', 'milkfish sour soup', 'milkfish:110 radish:45 okra:35 tomato:40 spinach:25 lemon:15 water:130', 390),
+ ('Tinolang isda', 'ginger fish soup', 'milkfish:120 chayote:90 ginger:8 onion:12 fishsauce:5 water:100', 330),
+ ('Ginataang talong', 'eggplant coconut stew', 'eggplant:120 coconut:75 pork:35 onion:12 garlic:4', 240),
+ ('Ginataang langka-style', 'young jackfruit coconut stew', 'jackfruit:120 coconut:65 pork:35 onion:12 garlic:4', 235),
+ ('Ginisang repolyo', 'cabbage sauté ground pork', 'cabbage:140 groundpork:55 carrot:25 onion:12 oil:5', 235),
+ ('Chopsuey Filipino-style', 'chop suey mixed vegetables', 'cabbage:70 carrot:45 beans:40 pepper:25 chicken:55 onion:12 oil:6', 250),
+ ('Ginisang upo-style', 'sautéed bottle gourd', 'chayote:150 shrimp:45 tomato:30 onion:12 oil:5', 240),
+ ('Tortang giniling', 'ground pork omelette', 'groundpork:75 egg:70 potato:35 onion:12 oil:6', 200),
+ ('Tokwa at baboy', 'tofu pork vinegar soy', 'tofu:110 pork:75 vinegar:15 soy:10 onion:15 oil:5', 230),
+ ('Tokwa rice bowl', 'tofu rice kanin', 'tofu:110 rice:150 soy:10 onion:10 oil:5', 285),
+ ('Tokwa sisig-style', 'tofu sisig chopped tofu', 'tofu:150 onion:25 lemon:8 oil:8 soy:5', 195),
+ ('Bopis-style pork', 'bopis spicy pork offal', 'chitterlings:85 pork:35 pepper:20 onion:15 vinegar:10 oil:5', 165),
+ ('Chicken liver adobo-style', 'adobong atay manok', 'liver:120 soy:12 vinegar:15 garlic:5 oil:5', 150),
+ ('Fish ball-style snack', 'street fish balls sauce', 'mackerel:55 flour:30 oil:7 water:15 sugar:5 soy:5', 115),
+ ('Squid ball-style snack', 'street squid balls sauce', 'squid:55 flour:30 oil:4 water:15 sugar:5 soy:5', 112),
+ ('Kikiam-style rolls', 'street food pork kikiam', 'groundpork:70 flour:20 carrot:15 onion:8 oil:8', 120),
+ ('Isaw manok-style', 'chicken intestine barbecue street food', 'chitterlings:95 soy:10 vinegar:10 sugar:5 oil:4', 120),
+ ('Betamax-style street snack', 'grilled blood cubes style', 'bloodsausage:80 soy:8 vinegar:8 oil:4', 100),
+ ('Camote cue-style', 'sweet potato cue street snack', 'sweetpotato:110 sugar:18 oil:6', 135),
+ ('Maruya-style banana fritters', 'banana fritter street food', 'banana:100 flour:32 egg:15 sugar:10 oil:10', 165),
+ ('Pancit canton with egg', 'noodles itlog', 'pasta:150 pork:45 egg:50 cabbage:30 soy:8 oil:6', 290),
+ ('Lumpiang sariwa-style', 'fresh spring roll vegetable', 'cabbage:70 carrot:35 flour:30 egg:25 peanuts:12 sugar:6 oil:4', 180),
+ ('Bibingka with cheese-style', 'rice cake cheese coconut', 'riceflour:55 coconut:30 egg:20 sugar:12 cheese:12 butter:4', 130),
+ ('Biko-style sticky rice', 'biko coconut brown rice cake', 'glutinous:130 coconut:40 sugar:25', 190),
+ ('Ginataang bilo-bilo-style', 'coconut glutinous rice banana dessert', 'glutinous:65 coconut:65 banana:40 sweetpotato:40 sugar:15 water:50', 270),
+ ('Filipino spaghetti-style', 'sweet spaghetti hotdog tomato pasta', 'pasta:150 hotdog:40 tomatosauce:65 cheese:15 sugar:6 oil:4', 280),
+ ('Fried chicken, fast-food style', 'Jollibee Chickenjoy McDonald Chicken McDo fried chicken', 'friedchicken:140', 140),
+ ('Fried chicken rice meal, fast-food style', 'Jollibee Chickenjoy rice McDo chicken rice', 'friedchicken:140 rice:150 tomatosauce:15', 305),
+ ('Burger steak, fast-food style', 'Jollibee Burger Steak rice', 'patty:95 rice:150 tomatosauce:25 oil:3', 270),
+ ('Hamburger, fast-food style', 'Jollibee Yumburger McDonalds hamburger', 'patty:75 bun:65 tomatosauce:15 onion:8', 160),
+ ('Cheeseburger, fast-food style', 'Jollibee cheesy Yumburger McDonalds cheeseburger', 'patty:75 bun:65 cheese:20 tomatosauce:15 onion:8', 180),
+ ('Spaghetti, fast-food style', 'Jollibee Jolly Spaghetti McSpaghetti', 'pasta:150 hotdog:35 tomatosauce:65 cheese:12 sugar:6 oil:4', 270),
+ ('Chicken sandwich, fast-food style', 'McChicken chicken sandwich Jollibee crunchy chicken', 'friedchicken:95 bun:65 cabbage:20 oil:5', 185),
+ ('Chicken nuggets, fast-food style', 'McNuggets Jollibee nuggets', 'friedchicken:90', 90),
+ ('French fries, fast-food style', 'Jollibee fries McDonalds fries', 'fries:100', 100),
+ ('Hotdog sandwich, fast-food style', 'Jolly hotdog', 'hotdog:65 bun:65 tomatosauce:15 cheese:10', 155),
+ ('Chinese-style fried rice with pork', 'Chowking chao fan rice', 'friedrice:160 pork:55 egg:35 carrot:15 soy:5 oil:3', 270),
+ ('Chinese-style fried rice with shrimp', 'Chowking shrimp chao fan', 'friedrice:160 shrimp:55 egg:35 carrot:15 soy:5 oil:3', 270),
+ ('Sweet sour pork rice meal', 'Chowking sweet sour pork', 'pork:100 rice:150 pepper:25 tomatosauce:25 sugar:8 oil:5', 305),
+ ('Beef wonton noodle soup-style', 'Chowking beef wonton mami', 'steak:70 pasta:110 groundpork:30 flour:10 water:120 soy:5', 340),
+ ('Grilled chicken with rice, fast-food style', 'Mang Inasal pecho paa chicken rice', 'chicken:145 rice:150 oil:8 vinegar:8 garlic:4', 310),
+ ('Pork barbecue rice, fast-food style', 'Mang Inasal pork barbecue', 'pork:110 rice:150 soy:8 sugar:5 oil:4', 275),
+ ('Chocolate cake slice, bakery style', 'Goldilocks Red Ribbon chocolate cake', 'cake:85 cocoa:4 syrup:15', 105),
+ ('Mocha cake slice, bakery style', 'Goldilocks Red Ribbon mocha cake', 'cake:90 coffee:5 butter:4 sugar:5', 105),
+ ('Cheese roll, bakery style', 'Goldilocks Red Ribbon cheese roll', 'bread:60 cheese:18 butter:5 sugar:5', 90),
+ ('Chocolate sundae, fast-food style', 'Jollibee McDonalds chocolate sundae', 'icecream:100 syrup:20', 120),
+]
+
 def recipe_foods(foods):
     lookup = {f['sourceId']: f for f in foods}
     result = []
-    for name, aliases, spec, yield_g in RECIPES:
+    for name, aliases, spec, yield_g in RECIPES + FILIPINO_RECIPES:
         ingredients = []
         for item in spec.split():
             key, amount = item.split(':')
@@ -246,7 +341,10 @@ def recipe_foods(foods):
             'name': name, 'aliases': aliases, 'source': 'Portion recipe estimate · USDA FDC ingredients',
             'sourceId': 'recipe:' + name, 'basisUnit': 'g', 'basisQuantity': 100,
             'nutrition': total, 'estimated': True,
-            'units': [{'unit': 'bowl', 'quantity': 1, 'basisQuantity': 250}] if 'soup' in name.lower() or 'porridge' in name.lower() else [],
+            'units': ([{'unit': 'serving', 'quantity': 1, 'basisQuantity': yield_g}]
+                      if (name, aliases, spec, yield_g) in FILIPINO_RECIPES else
+                      [{'unit': 'bowl', 'quantity': 1, 'basisQuantity': 250}]
+                      if 'soup' in name.lower() or 'porridge' in name.lower() else []),
             'sourceUrl': 'https://fdc.nal.usda.gov/download-datasets/',
         })
     return result

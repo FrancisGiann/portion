@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -9,7 +10,9 @@ import 'models.dart';
 
 class TrackerStore {
   final Database db;
-  TrackerStore(this.db);
+  // Open Food Facts remains a separate, read-only ODbL database.
+  final Database? offDb;
+  TrackerStore(this.db, {this.offDb});
 
   static Future<TrackerStore> open() async {
     final path = '${await getDatabasesPath()}/tracker.db';
@@ -84,12 +87,60 @@ class TrackerStore {
         }
       },
     );
-    final store = TrackerStore(db);
+    Database? offDb;
+    try {
+      offDb = await _openOffCatalog();
+    } catch (error) {
+      debugPrint('Offline Open Food Facts catalog unavailable: $error');
+    }
+    final store = TrackerStore(db, offDb: offDb);
     await store.importSeed();
     return store;
   }
 
-  static const seedVersion = '3';
+  static const seedVersion = '4';
+
+  static Future<Database> _openOffCatalog() async {
+    final directory = await getDatabasesPath();
+    final path = '$directory/off_ph_20261229_v1.sqlite';
+    final file = File(path);
+    Future<void> copyAsset() async {
+      final data = await rootBundle.load('assets/off_ph_20261229_v1.sqlite');
+      final staging = File('$path.tmp');
+      try {
+        await staging.writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          flush: true,
+        );
+        await staging.rename(path);
+      } finally {
+        if (await staging.exists()) await staging.delete();
+      }
+    }
+
+    Future<Database> openChecked() async {
+      final catalog = await openDatabase(
+        path,
+        readOnly: true,
+        singleInstance: false,
+      );
+      try {
+        await catalog.rawQuery('SELECT id FROM foods LIMIT 1');
+        return catalog;
+      } catch (_) {
+        await catalog.close();
+        rethrow;
+      }
+    }
+
+    if (!await file.exists() || await file.length() == 0) await copyAsset();
+    try {
+      return await openChecked();
+    } catch (_) {
+      await copyAsset();
+      return openChecked();
+    }
+  }
 
   static Future<void> _createFoodIndexes(DatabaseExecutor db) async {
     await db.execute(
@@ -154,6 +205,14 @@ class TrackerStore {
       await db.execute('ATTACH DATABASE ? AS portion_seed', [file.path]);
       try {
         await db.transaction((tx) async {
+          // Refresh bundled Filipino estimates while retaining their stable IDs.
+          await tx.execute(
+            "DELETE FROM food_tokens WHERE foodId IN (SELECT id FROM portion_seed.foods WHERE id LIKE 'ph:%')",
+          );
+          await tx.execute(
+            "INSERT OR REPLACE INTO foods(id, name, aliases, data, sortKey, rank, barcode) "
+            "SELECT id, name, aliases, data, sortKey, rank, barcode FROM portion_seed.foods WHERE id LIKE 'ph:%'",
+          );
           await tx.execute(
             'INSERT OR IGNORE INTO foods(id, name, aliases, data, sortKey, rank, barcode) '
             'SELECT id, name, aliases, data, sortKey, rank, barcode FROM portion_seed.foods',
@@ -235,12 +294,49 @@ class TrackerStore {
     }
     final where = clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}';
     args.add(size + 1);
-    final rows = await db.rawQuery(
-      'SELECT f.id, f.rank, f.sortKey, f.data FROM foods f $where ORDER BY f.rank, f.sortKey, f.id LIMIT ?',
-      args,
-    );
-    final hasMore = rows.length > size;
-    final pageRows = hasMore ? rows.take(size).toList() : rows;
+    final sql =
+        'SELECT f.id, f.rank, f.sortKey, f.data FROM foods f $where ORDER BY f.rank, f.sortKey, f.id LIMIT ?';
+    final rows = await db.rawQuery(sql, args);
+    final merged = [...rows];
+    if (offDb != null) {
+      // Cached online records take precedence over the bundled copy, even
+      // when their names or ranks differ. Keep fetching past duplicates.
+      var offset = 0;
+      final catalogSql = '$sql OFFSET ?';
+      var added = 0;
+      while (added < size + 1) {
+        final candidates = await offDb!.rawQuery(catalogSql, [...args, offset]);
+        if (candidates.isEmpty) break;
+        final ids = candidates.map((r) => r['id'] as String).toList();
+        final placeholders = List.filled(ids.length, '?').join(',');
+        final cached = await db.query(
+          'foods',
+          columns: ['id'],
+          where: 'id IN ($placeholders)',
+          whereArgs: ids,
+        );
+        final cachedIds = cached.map((r) => r['id']).toSet();
+        for (final row in candidates) {
+          if (!cachedIds.contains(row['id'])) {
+            merged.add(row);
+            added++;
+          }
+        }
+        offset += candidates.length;
+        if (candidates.length < size + 1) break;
+      }
+      merged.sort((a, b) {
+        final rank = (a['rank'] as int).compareTo(b['rank'] as int);
+        if (rank != 0) return rank;
+        final name = (a['sortKey'] as String).compareTo(b['sortKey'] as String);
+        return name != 0
+            ? name
+            : (a['id'] as String).compareTo(b['id'] as String);
+      });
+    }
+    final rowsToPage = merged;
+    final hasMore = rowsToPage.length > size;
+    final pageRows = hasMore ? rowsToPage.take(size).toList() : rowsToPage;
     final foods = pageRows
         .map(
           (r) => Food.fromJson(
@@ -265,13 +361,21 @@ class TrackerStore {
       (await searchPage(query, limit: limit)).foods;
 
   Future<Food?> foodByBarcode(String barcode) async {
-    final rows = await db.query(
+    var rows = await db.query(
       'foods',
       where: 'barcode = ?',
       whereArgs: [barcode],
       orderBy: 'rank, id',
       limit: 1,
     );
+    if (rows.isEmpty && offDb != null) {
+      rows = await offDb!.query(
+        'foods',
+        where: 'barcode = ?',
+        whereArgs: [barcode],
+        limit: 1,
+      );
+    }
     return rows.isEmpty
         ? null
         : Food.fromJson(
@@ -280,12 +384,20 @@ class TrackerStore {
   }
 
   Future<Food?> food(String id) async {
-    final rows = await db.query(
+    var rows = await db.query(
       'foods',
       where: 'id = ?',
       whereArgs: [id],
       limit: 1,
     );
+    if (rows.isEmpty && offDb != null && id.startsWith('off:')) {
+      rows = await offDb!.query(
+        'foods',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+    }
     return rows.isEmpty
         ? null
         : Food.fromJson(
